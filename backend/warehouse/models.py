@@ -1,0 +1,496 @@
+"""Warehouse models for legacy operations and the separate inventory foundation.
+
+The legacy tables enforce these invariants in the database:
+
+* a storage location holds at most one in-stock pallet  (partial unique index)
+* pallet numbers and barcodes are unique among in-stock pallets
+* quantities are positive; ``status`` and ``unloaded_at`` always agree
+* shuttle battery is within 0-100 %
+
+Unloaded pallets are kept (status ``unloaded``) rather than deleted. That makes
+the pallet table a complete lifecycle record from which historical occupancy is
+computed, and lets a pallet number be reused once its pallet has left.
+
+Revised pallets have their own tables for identity, balances and occupancy.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Final
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models
+from django.db.models import Exists, OuterRef, Prefetch, Q
+from django.utils import timezone
+
+from warehouse.layout import COLUMNS, ROWS
+
+MAX_PALLET_QUANTITY: Final = 100_000
+
+
+def validate_iana_timezone(value: str) -> None:
+    try:
+        ZoneInfo(value)
+    except (ValueError, ZoneInfoNotFoundError) as exc:
+        raise ValidationError("Enter a valid IANA time zone.", code="invalid_timezone") from exc
+
+
+class Warehouse(models.Model):
+    code = models.CharField(max_length=32, unique=True)
+    rows = models.SmallIntegerField(default=5)
+    columns = models.SmallIntegerField(default=5)
+    timezone = models.CharField(
+        max_length=64, default="Asia/Kolkata", validators=[validate_iana_timezone]
+    )
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(code__regex=r"\S"), name="warehouse_code_not_blank"),
+            models.CheckConstraint(condition=Q(rows=5, columns=5), name="warehouse_grid_is_5_by_5"),
+        ]
+
+    def __str__(self) -> str:
+        return self.code
+
+
+class Zone(models.Model):
+    warehouse = models.ForeignKey(Warehouse, on_delete=models.PROTECT, related_name="zones")
+    code = models.CharField(max_length=32)
+    occupied_slot_cap = models.SmallIntegerField()
+    allowed_categories = models.JSONField(default=list, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["warehouse", "code"], name="zone_unique_code"),
+            models.CheckConstraint(condition=Q(code__regex=r"\S"), name="zone_code_not_blank"),
+            models.CheckConstraint(
+                condition=Q(occupied_slot_cap__gte=0), name="zone_slot_cap_nonnegative"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.code
+
+
+# --------------------------------------------------------------------------- #
+# Locations
+# --------------------------------------------------------------------------- #
+class LocationKind(models.TextChoices):
+    TRANSFER = "transfer", "Transfer point"
+    STORAGE = "storage", "Storage"
+
+
+class LocationQuerySet(models.QuerySet["Location"]):
+    def storage(self) -> LocationQuerySet:
+        return self.filter(kind=LocationKind.STORAGE)
+
+    def annotate_occupancy(self) -> LocationQuerySet:
+        """Add a boolean ``is_occupied`` computed with a correlated EXISTS subquery."""
+        stored_here = Pallet.objects.in_stock().filter(location=OuterRef("pk"))
+        return self.annotate(is_occupied=Exists(stored_here))
+
+    def free(self) -> LocationQuerySet:
+        return self.storage().annotate_occupancy().filter(is_occupied=False)
+
+    def with_current_pallet(self) -> LocationQuerySet:
+        """Prefetch the in-stock pallet (if any) in one extra query for the whole grid."""
+        return self.prefetch_related(
+            Prefetch("pallets", queryset=Pallet.objects.in_stock(), to_attr="stored_pallets")
+        )
+
+
+class Location(models.Model):
+    code = models.CharField(max_length=2, unique=True)
+    column = models.CharField(max_length=1)
+    row = models.PositiveSmallIntegerField()
+    kind = models.CharField(max_length=16, choices=LocationKind.choices)
+    warehouse = models.ForeignKey(Warehouse, on_delete=models.PROTECT, related_name="locations")
+    zone = models.ForeignKey(
+        Zone, on_delete=models.PROTECT, related_name="locations", null=True, blank=True
+    )
+    is_blocked = models.BooleanField(default=False)
+    maintenance_reason = models.TextField(blank=True, default="")
+
+    objects = LocationQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["row", "column"]
+        constraints = [
+            models.UniqueConstraint(fields=["column", "row"], name="location_unique_cell"),
+            models.CheckConstraint(
+                condition=Q(column__in=COLUMNS) & Q(row__gte=ROWS[0]) & Q(row__lte=ROWS[-1]),
+                name="location_within_grid",
+            ),
+            models.UniqueConstraint(
+                fields=["warehouse", "code"], name="location_unique_warehouse_code"
+            ),
+            models.UniqueConstraint(
+                fields=["warehouse", "column", "row"], name="location_unique_warehouse_cell"
+            ),
+            models.UniqueConstraint(
+                fields=["warehouse"],
+                condition=Q(kind=LocationKind.TRANSFER),
+                name="location_one_dock_per_warehouse",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(kind=LocationKind.STORAGE, zone__isnull=False)
+                    | Q(kind=LocationKind.TRANSFER, zone__isnull=True)
+                ),
+                name="location_zone_matches_kind",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(is_blocked=False, maintenance_reason="")
+                    | Q(
+                        kind=LocationKind.STORAGE,
+                        is_blocked=True,
+                        maintenance_reason__regex=r"\S",
+                    )
+                ),
+                name="location_maintenance_state_valid",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.code
+
+    @property
+    def is_storage(self) -> bool:
+        return self.kind == LocationKind.STORAGE
+
+    @property
+    def current_pallet(self) -> Pallet | None:
+        """The in-stock pallet here, using the prefetch from ``with_current_pallet`` if present."""
+        stored: list[Pallet] | None = getattr(self, "stored_pallets", None)
+        if stored is not None:
+            return stored[0] if stored else None
+        return self.pallets.in_stock().first()
+
+
+# --------------------------------------------------------------------------- #
+# Pallets
+# --------------------------------------------------------------------------- #
+class PalletStatus(models.TextChoices):
+    STORED = "stored", "In storage"
+    UNLOADED = "unloaded", "Unloaded"
+
+
+def stored_at(moment: datetime) -> Q:
+    """Q expression: "this pallet was in stock at ``moment``" (events at ``moment`` included).
+
+    Used by the occupancy-history aggregation. Current stock (``in_stock`` below)
+    filters on ``status`` instead, which the partial unique indexes also use. The
+    two agree because a CHECK constraint ties ``status`` to ``unloaded_at``.
+    """
+    return Q(loaded_at__lte=moment) & (Q(unloaded_at__isnull=True) | Q(unloaded_at__gt=moment))
+
+
+class PalletQuerySet(models.QuerySet["Pallet"]):
+    def in_stock(self) -> PalletQuerySet:
+        return self.filter(status=PalletStatus.STORED)
+
+    def search(self, term: str) -> PalletQuerySet:
+        term = term.strip()
+        if not term:
+            return self
+        return self.filter(
+            Q(pallet_number__icontains=term)
+            | Q(barcode__icontains=term)
+            | Q(product_name__icontains=term)
+            | Q(location__code__iexact=term)
+        )
+
+
+_IN_STOCK = Q(status=PalletStatus.STORED)
+
+
+class Pallet(models.Model):
+    pallet_number = models.CharField(max_length=32)
+    barcode = models.CharField(max_length=64)
+    product_name = models.CharField(max_length=120)
+    quantity = models.PositiveIntegerField(
+        validators=[MinValueValidator(1), MaxValueValidator(MAX_PALLET_QUANTITY)]
+    )
+    # For unloaded pallets this is the location they were last stored in.
+    location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="pallets")
+    status = models.CharField(
+        max_length=16, choices=PalletStatus.choices, default=PalletStatus.STORED
+    )
+    loaded_at = models.DateTimeField(default=timezone.now)
+    unloaded_at = models.DateTimeField(null=True, blank=True)
+    #: Marks rows generated by ``seed_demo`` so sample data can be reset in isolation.
+    is_sample = models.BooleanField(default=False, editable=False)
+
+    objects = PalletQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["-loaded_at", "-id"]
+        indexes = [
+            models.Index(fields=["status"], name="pallet_status_idx"),
+            models.Index(fields=["loaded_at", "unloaded_at"], name="pallet_lifecycle_idx"),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["location"],
+                condition=_IN_STOCK,
+                name="pallet_one_per_location",
+                violation_error_message="This storage location is already occupied.",
+            ),
+            models.UniqueConstraint(
+                fields=["pallet_number"],
+                condition=_IN_STOCK,
+                name="pallet_number_unique_in_stock",
+            ),
+            models.UniqueConstraint(
+                fields=["barcode"], condition=_IN_STOCK, name="pallet_barcode_unique_in_stock"
+            ),
+            models.CheckConstraint(condition=Q(quantity__gte=1), name="pallet_quantity_positive"),
+            models.CheckConstraint(
+                condition=(
+                    Q(status=PalletStatus.STORED, unloaded_at__isnull=True)
+                    | Q(status=PalletStatus.UNLOADED, unloaded_at__isnull=False)
+                ),
+                name="pallet_status_matches_unloaded_at",
+            ),
+            models.CheckConstraint(
+                condition=Q(unloaded_at__isnull=True) | Q(unloaded_at__gte=models.F("loaded_at")),
+                name="pallet_unloaded_after_loaded",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.pallet_number} ({self.get_status_display()})"
+
+    @property
+    def is_in_stock(self) -> bool:
+        return self.status == PalletStatus.STORED
+
+
+# --------------------------------------------------------------------------- #
+# Shuttle
+# --------------------------------------------------------------------------- #
+class ShuttleStatus(models.TextChoices):
+    IDLE = "idle", "Idle"
+    CHARGING = "charging", "Charging"
+    MAINTENANCE = "maintenance", "Maintenance"
+    OFFLINE = "offline", "Offline"
+
+
+class Shuttle(models.Model):
+    #: Statuses in which the shuttle accepts transfer jobs.
+    OPERATIONAL_STATUSES: Final = frozenset({ShuttleStatus.IDLE})
+    MIN_OPERATING_BATTERY: Final = 10
+
+    identifier = models.CharField(max_length=32, unique=True)
+    status = models.CharField(
+        max_length=16, choices=ShuttleStatus.choices, default=ShuttleStatus.IDLE
+    )
+    battery_percent = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(0), MaxValueValidator(100)]
+    )
+    last_operation_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["identifier"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(battery_percent__gte=0) & Q(battery_percent__lte=100),
+                name="shuttle_battery_range",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.identifier
+
+    def unavailability_reason(self) -> str | None:
+        """Why the shuttle cannot run a transfer right now, or ``None`` if it can."""
+        if self.status not in self.OPERATIONAL_STATUSES:
+            return f"Shuttle {self.identifier} is {self.get_status_display().lower()}."
+        if self.battery_percent < self.MIN_OPERATING_BATTERY:
+            return (
+                f"Shuttle {self.identifier} battery is {self.battery_percent}% "
+                f"(minimum {self.MIN_OPERATING_BATTERY}% to operate)."
+            )
+        return None
+
+
+# --------------------------------------------------------------------------- #
+# Movements (append-only audit log)
+# --------------------------------------------------------------------------- #
+class MovementKind(models.TextChoices):
+    LOAD = "load", "Load"  # A1 -> storage location
+    UNLOAD = "unload", "Unload"  # storage location -> A1 (leaves stock)
+
+
+class Movement(models.Model):
+    kind = models.CharField(max_length=16, choices=MovementKind.choices)
+    pallet = models.ForeignKey(Pallet, on_delete=models.PROTECT, related_name="movements")
+    location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="movements")
+    shuttle = models.ForeignKey(Shuttle, on_delete=models.PROTECT, related_name="movements")
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="movements",
+    )
+    occurred_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ["-occurred_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"{self.get_kind_display()} {self.pallet_id} @ {self.location_id}"
+
+
+class Product(models.Model):
+    sku = models.CharField(max_length=64, unique=True)
+    display_name = models.CharField(max_length=120)
+    category_code = models.CharField(max_length=32)
+    tracks_expiry = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(sku__regex=r"\S", category_code__regex=r"\S"),
+                name="product_identifiers_not_blank",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.sku
+
+
+class Lot(models.Model):
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="lots")
+    lot_code = models.CharField(max_length=64)
+    expiry_date = models.DateField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["product", "lot_code"], name="lot_unique_product_code"),
+            models.CheckConstraint(condition=Q(lot_code__regex=r"\S"), name="lot_code_not_blank"),
+        ]
+        indexes = [models.Index(fields=["expiry_date"], name="lot_expiry_date_idx")]
+
+    def __str__(self) -> str:
+        return self.lot_code
+
+
+class Receipt(models.Model):
+    reference = models.CharField(max_length=64, unique=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(reference__regex=r"\S"), name="receipt_reference_not_blank"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.reference
+
+
+class RevisedPalletState(models.TextChoices):
+    DRAFT = "DRAFT", "Draft"
+    VOID = "VOID", "Void"
+    STAGED_IN = "STAGED_IN", "Inbound staging"
+    STORED = "STORED", "In storage"
+
+
+class RevisedPallet(models.Model):
+    code = models.CharField(max_length=32, unique=True)
+    state = models.CharField(
+        max_length=16, choices=RevisedPalletState.choices, default=RevisedPalletState.DRAFT
+    )
+    revision = models.BigIntegerField(default=0)
+    # An unspecified draft category is NULL. The state constraint rejects blank codes.
+    category_code = models.CharField(max_length=32, null=True, blank=True)  # noqa: DJ001
+    display_description = models.TextField(blank=True, default="")
+    handling_notes = models.TextField(blank=True, default="")
+    receipt = models.ForeignKey(Receipt, on_delete=models.PROTECT, related_name="pallets")
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "warehouse_revised_pallet"
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(code__regex=r"\S"), name="revised_pallet_code_not_blank"
+            ),
+            models.CheckConstraint(
+                condition=Q(state__in=RevisedPalletState.values), name="revised_pallet_valid_state"
+            ),
+            models.CheckConstraint(
+                condition=Q(revision__gte=0), name="revised_pallet_revision_nonnegative"
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(category_code__isnull=False, category_code__regex=r"\S")
+                    | Q(
+                        state__in=(RevisedPalletState.DRAFT, RevisedPalletState.VOID),
+                        category_code__isnull=True,
+                    )
+                ),
+                name="revised_pallet_category_matches_state",
+            ),
+        ]
+        indexes = [models.Index(fields=["state"], name="revised_pallet_state_idx")]
+
+    def __str__(self) -> str:
+        return self.code
+
+
+class PalletLine(models.Model):
+    pallet = models.ForeignKey(RevisedPallet, on_delete=models.PROTECT, related_name="lines")
+    lot = models.ForeignKey(Lot, on_delete=models.PROTECT, related_name="pallet_lines")
+    units = models.BigIntegerField()
+
+    class Meta:
+        db_table = "warehouse_revised_pallet_line"
+        constraints = [
+            models.UniqueConstraint(fields=["pallet", "lot"], name="pallet_line_unique_lot"),
+            models.CheckConstraint(condition=Q(units__gte=0), name="pallet_line_units_nonnegative"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Pallet {self.pallet_id}, lot {self.lot_id}"
+
+
+class Occupancy(models.Model):
+    pallet = models.ForeignKey(RevisedPallet, on_delete=models.PROTECT, related_name="occupancies")
+    location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="occupancies")
+    started_at = models.DateTimeField()
+    ended_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "warehouse_revised_occupancy"
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(ended_at__isnull=True) | Q(ended_at__gte=models.F("started_at")),
+                name="occupancy_end_at_or_after_start",
+            ),
+            models.UniqueConstraint(
+                fields=["pallet"],
+                condition=Q(ended_at__isnull=True),
+                name="one_active_rack_per_pallet",
+            ),
+            models.UniqueConstraint(
+                fields=["location"],
+                condition=Q(ended_at__isnull=True),
+                name="one_active_pallet_per_rack",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["pallet", "started_at"], name="occupancy_pallet_started_idx")
+        ]
+
+    def __str__(self) -> str:
+        return f"Pallet {self.pallet_id} at location {self.location_id}"
