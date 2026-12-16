@@ -1,65 +1,110 @@
-"""Write-side business logic for user administration.
+"""Authorized, audited account writes."""
 
-Views validate input shape (serializers) and then delegate here. Keeping the
-rules in plain functions means they are enforced identically by the API, the
-management commands and the tests.
-"""
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 
-from __future__ import annotations
-
-import logging
-
-from django.db import transaction
-from django.utils import timezone
-from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
-
-from accounts.exceptions import ProtectedAccount, RoleNotAssignable
+from accounts.email import normalize_email
+from accounts.exceptions import (
+    AccountManagementDenied,
+    DuplicateEmail,
+    DuplicateUsername,
+    LastAdministrator,
+)
 from accounts.models import User
-from accounts.roles import ASSIGNABLE_ROLES, Role
+from accounts.roles import Capability, Role
+from accounts.sessions import revoke_user_sessions
+from accounts.validators import validate_username
+from warehouse.models import AuditLog
 
-logger = logging.getLogger(__name__)
+
+def lock_active_administrators() -> dict[int, User]:
+    """Membership changes share the active Administrator locks, ordered by primary key."""
+    users = User.objects.select_for_update().filter(role=Role.ADMIN, is_active=True).order_by("pk")
+    return {user.pk: user for user in users}
 
 
-def revoke_sessions(user: User) -> int:
-    """Blacklist every live refresh token of ``user``; returns how many were revoked.
+def _administrators_for(actor: User) -> dict[int, User]:
+    administrators = lock_active_administrators()
+    current_actor = administrators.get(actor.pk)
+    if current_actor is None or not current_actor.has_capability(Capability.MANAGE_USERS):
+        raise AccountManagementDenied()
+    return administrators
 
-    Access tokens are short-lived and additionally invalidated by
-    ``CHECK_USER_IS_ACTIVE`` (deactivation) and ``CHECK_REVOKE_TOKEN`` (password
-    change), so revoking refresh tokens closes the remaining window.
-    """
-    live_tokens = OutstandingToken.objects.filter(
-        user=user, blacklistedtoken__isnull=True, expires_at__gt=timezone.now()
+
+def _record(actor: User, user: User, action: str, *, before=None, after=None) -> None:
+    AuditLog.objects.create(
+        actor=actor,
+        action=action,
+        subject_type="account",
+        subject_id=user.pk,
+        before=before,
+        after=after,
     )
-    revoked = BlacklistedToken.objects.bulk_create(
-        [BlacklistedToken(token=token) for token in live_tokens], ignore_conflicts=True
-    )
-    return len(revoked)
 
 
-def _ensure_manageable(user: User) -> None:
-    if user.is_admin_role:
-        raise ProtectedAccount()
-
-
-def _ensure_assignable(role: str) -> None:
-    if role not in ASSIGNABLE_ROLES:
-        raise RoleNotAssignable()
+def _validate_password(password: str, user: User) -> None:
+    try:
+        validate_password(password, user)
+    except ValidationError as error:
+        raise ValidationError({"password": error}) from error
 
 
 @transaction.atomic
 def create_user(
-    *, username: str, password: str, role: Role, first_name: str = "", last_name: str = ""
+    actor: User,
+    *,
+    email: str,
+    username: str,
+    password: str,
+    role: Role,
+    first_name: str = "",
+    last_name: str = "",
 ) -> User:
-    _ensure_assignable(role)
-    user = User(username=username, role=role, first_name=first_name, last_name=last_name)
+    _administrators_for(actor)
+    email = normalize_email(email)
+    if User.objects.filter(email=email).exists():
+        raise DuplicateEmail()
+    if User.objects.filter(username__iexact=username).exists():
+        raise DuplicateUsername()
+    user = User(
+        email=email,
+        username=username,
+        role=role,
+        first_name=first_name,
+        last_name=last_name,
+    )
+    user.clean_fields(exclude={"password"})
+    try:
+        validate_username(username)
+    except ValidationError as error:
+        raise ValidationError({"username": error}) from error
+    _validate_password(password, user)
     user.set_password(password)
-    user.save()
-    logger.info("User %s created with role %s", username, role)
+    try:
+        with transaction.atomic():
+            user.save()
+    except IntegrityError as error:
+        if User.objects.filter(email=email).exists():
+            raise DuplicateEmail() from error
+        if User.objects.filter(username__iexact=username).exists():
+            raise DuplicateUsername() from error
+        raise
+    _record(
+        actor,
+        user,
+        "account_created",
+        after={
+            "role": user.role,
+            "is_active": True,
+        },
+    )
     return user
 
 
 @transaction.atomic
 def update_user(
+    actor: User,
     user: User,
     *,
     role: Role | None = None,
@@ -67,33 +112,75 @@ def update_user(
     last_name: str | None = None,
     is_active: bool | None = None,
 ) -> User:
-    """Apply a partial update. ``None`` means "leave unchanged"."""
-    _ensure_manageable(user)
-    changed: list[str] = []
+    administrators = _administrators_for(actor)
+    user = User.objects.select_for_update().get(pk=user.pk)
+    if (
+        user.pk in administrators
+        and len(administrators) == 1
+        and (is_active is False or role not in (None, Role.ADMIN))
+    ):
+        raise LastAdministrator()
 
-    if role is not None and role != user.role:
-        _ensure_assignable(role)
-        user.role = role
-        changed.append("role")
-    for field, value in (("first_name", first_name), ("last_name", last_name)):
-        if value is not None and value != getattr(user, field):
-            setattr(user, field, value)
-            changed.append(field)
-    if is_active is not None and is_active != user.is_active:
-        user.is_active = is_active
-        changed.append("is_active")
+    edits = {"role": role, "is_active": is_active, "first_name": first_name, "last_name": last_name}
+    after = {
+        name: value
+        for name, value in edits.items()
+        if value is not None and value != getattr(user, name)
+    }
+    if not after:
+        return user
+    before = {name: getattr(user, name) for name in after}
+    for name, value in after.items():
+        setattr(user, name, value)
+    fields = list(after)
+    deactivated = after.get("is_active") is False
+    if deactivated:
+        user.admin_session_revision += 1
+        fields.append("admin_session_revision")
+    user.save(update_fields=fields)
+    if deactivated:
+        revoke_user_sessions(user)
 
-    if changed:
-        user.save(update_fields=changed)
-    if "is_active" in changed and not user.is_active:
-        # Removing access must take effect immediately, not when tokens expire.
-        revoke_sessions(user)
+    if "role" in after:
+        _record(
+            actor,
+            user,
+            "account_role_changed",
+            before={"role": before["role"]},
+            after={"role": user.role},
+        )
+    if "is_active" in after:
+        _record(
+            actor,
+            user,
+            "account_activated" if user.is_active else "account_deactivated",
+            before={"is_active": before["is_active"]},
+            after={"is_active": user.is_active},
+        )
+    profile_fields = ("first_name", "last_name")
+    profile_after = {name: after[name] for name in profile_fields if name in after}
+    if profile_after:
+        _record(
+            actor,
+            user,
+            "account_profile_changed",
+            before={name: before[name] for name in profile_after},
+            after=profile_after,
+        )
     return user
 
 
 @transaction.atomic
-def set_user_password(user: User, password: str) -> None:
-    _ensure_manageable(user)
+def set_user_password(actor: User, user: User, password: str) -> None:
+    _administrators_for(actor)
+    user = User.objects.select_for_update().get(pk=user.pk)
+    _validate_password(password, user)
     user.set_password(password)
     user.save(update_fields=["password"])
-    revoke_sessions(user)
+    record_password_change(actor, user)
+
+
+def record_password_change(actor: User, user: User) -> None:
+    """Finish a password change inside the transaction holding the account lock."""
+    revoke_user_sessions(user)
+    _record(actor, user, "account_password_changed")

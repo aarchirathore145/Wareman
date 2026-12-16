@@ -4,13 +4,13 @@ import {
   Button,
   Card,
   Group,
+  Loader,
   Menu,
   Pagination,
   ScrollArea,
   Table,
   Text,
   TextInput,
-  Tooltip,
   VisuallyHidden,
 } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
@@ -18,7 +18,6 @@ import { notifications } from '@mantine/notifications';
 import {
   IconDots,
   IconKey,
-  IconLock,
   IconPencil,
   IconSearch,
   IconUserOff,
@@ -87,7 +86,7 @@ export function UsersPage() {
         <TextInput
           mb="sm"
           maw={320}
-          placeholder="Search by username or name"
+          placeholder="Search by email, username or name"
           aria-label="Search users"
           leftSection={<IconSearch size={14} />}
           value={searchInput}
@@ -96,7 +95,9 @@ export function UsersPage() {
             setPage(1);
           }}
         />
-        {users.isError && !users.data ? (
+        {users.isPending ? (
+          <Group role="status" py="md"><Loader size="sm" /> Loading accounts…</Group>
+        ) : users.isError && !users.data ? (
           <QueryErrorAlert error={users.error} onRetry={() => void users.refetch()} />
         ) : (
           <>
@@ -105,6 +106,7 @@ export function UsersPage() {
                 <Table.Thead>
                   <Table.Tr>
                     <Table.Th>Username</Table.Th>
+                    <Table.Th>Email</Table.Th>
                     <Table.Th>Name</Table.Th>
                     <Table.Th>Role</Table.Th>
                     <Table.Th>Access</Table.Th>
@@ -126,6 +128,7 @@ export function UsersPage() {
                           </Text>
                         )}
                       </Table.Td>
+                      <Table.Td>{user.email}</Table.Td>
                       <Table.Td>{[user.first_name, user.last_name].filter(Boolean).join(' ') || '—'}</Table.Td>
                       <Table.Td>
                         <Badge color={ROLE_COLOR[user.role]} variant="light">
@@ -145,12 +148,7 @@ export function UsersPage() {
                       </Table.Td>
                       <Table.Td>{formatDateTime(user.last_login)}</Table.Td>
                       <Table.Td>
-                        {user.role === 'admin' ? (
-                          <Tooltip label="Admin accounts are managed with server commands">
-                            <IconLock size={16} aria-label="Protected account" />
-                          </Tooltip>
-                        ) : (
-                          <Menu position="bottom-end" withinPortal>
+                        <Menu position="bottom-end" withinPortal>
                             <Menu.Target>
                               <ActionIcon variant="subtle" aria-label={`Actions for ${user.username}`}>
                                 <IconDots size={16} />
@@ -175,11 +173,13 @@ export function UsersPage() {
                                 {user.is_active ? 'Remove access' : 'Restore access'}
                               </Menu.Item>
                             </Menu.Dropdown>
-                          </Menu>
-                        )}
+                        </Menu>
                       </Table.Td>
                     </Table.Tr>
                   ))}
+                  {users.data?.results.length === 0 && (
+                    <Table.Tr><Table.Td colSpan={7}>No accounts match your search.</Table.Td></Table.Tr>
+                  )}
                 </Table.Tbody>
               </Table>
             </ScrollArea>

@@ -6,8 +6,8 @@ import type { PalletData } from './api';
 export class LoginPage {
   constructor(private readonly page: Page) {}
 
-  async signIn(username: string, password: string): Promise<void> {
-    await this.page.getByLabel('Username').fill(username);
+  async signIn(email: string, password: string): Promise<void> {
+    await this.page.getByLabel('Email').fill(email);
     // Role + accessible name: the visible label also contains the "required" asterisk.
     await this.page.getByRole('textbox', { name: 'Password', exact: true }).fill(password);
     await this.page.getByRole('button', { name: 'Sign in' }).click();

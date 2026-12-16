@@ -11,11 +11,10 @@ type Schemas = components['schemas'];
 
 export type Capability = Schemas['CapabilitiesEnum'];
 export type Role = Schemas['RoleEnum'];
-export type AssignableRole = Schemas['AssignableRoleEnum'];
 export type CurrentUser = Schemas['CurrentUser'];
 export type LoginRequest = Schemas['LoginRequest'];
 export type TokenPairResponse = Schemas['TokenPairResponse'];
-export type TokenRefresh = Schemas['TokenRefresh'];
+export type TokenRefresh = Schemas['SessionRefresh'];
 
 export type User = Schemas['User'];
 export type UserCreateRequest = Schemas['UserCreateRequest'];

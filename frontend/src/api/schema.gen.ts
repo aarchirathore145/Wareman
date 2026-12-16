@@ -13,7 +13,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Exchange username/password for a JWT pair. Rate limited per client IP. */
+        /** @description Exchange email and password for a session. Rate limited per client IP. */
         post: operations["v1_auth_login_create"];
         delete?: never;
         options?: never;
@@ -31,10 +31,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Revoke a refresh token. Idempotent: unknown or expired tokens also return 204.
+         * @description Close the session named by the signed refresh credential.
          *
-         *     Authentication is not required, so a client whose access token has already
-         *     expired can still log out cleanly.
+         *     Logout works even when the access token has expired. Repeating it returns 204.
          */
         post: operations["v1_auth_logout_create"];
         delete?: never;
@@ -330,17 +329,17 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /**
-         * @description * `auditor` - Auditor
-         *     * `technician` - Technician
-         * @enum {string}
-         */
-        AssignableRoleEnum: "auditor" | "technician";
+        /** @description OpenAPI representation of the shared DRF error envelope. */
+        ApiError: {
+            error: components["schemas"]["ErrorDetails"];
+        };
         /** @enum {string} */
         CapabilitiesEnum: "manage_users" | "operate_stock" | "view_dashboard";
         /** @description The logged-in user, including the capabilities the UI gates on. */
         CurrentUser: {
             readonly id: number;
+            /** Format: email */
+            readonly email: string;
             /** @description Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only. */
             readonly username: string;
             readonly first_name: string;
@@ -358,6 +357,13 @@ export interface components {
             /** Format: date-time */
             as_of: string;
             is_today: boolean;
+        };
+        ErrorDetails: {
+            code: string;
+            message: string;
+            fields?: {
+                [key: string]: string[];
+            };
         };
         /** @description Validates *shape*; the service validates against warehouse *state*. */
         LoadPalletRequest: {
@@ -381,9 +387,9 @@ export interface components {
          * @enum {string}
          */
         LocationKindEnum: "transfer" | "storage";
-        /** @description Standard JWT pair plus the user profile, saving the UI a round trip. */
         LoginRequest: {
-            username: string;
+            /** Format: email */
+            email: string;
             password: string;
         };
         LogoutRequest: {
@@ -502,7 +508,7 @@ export interface components {
         PalletStatusEnum: "stored" | "unloaded";
         /** @description PATCH payload. Every field is optional; omitted fields are left unchanged. */
         PatchedUserUpdateRequest: {
-            role?: components["schemas"]["AssignableRoleEnum"];
+            role?: components["schemas"]["RoleEnum"];
             first_name?: string;
             last_name?: string;
             is_active?: boolean;
@@ -519,6 +525,13 @@ export interface components {
          * @enum {string}
          */
         RoleEnum: "admin" | "auditor" | "technician";
+        SessionRefresh: {
+            refresh: string;
+            readonly access: string;
+        };
+        SessionRefreshRequest: {
+            refresh: string;
+        };
         SetPasswordRequest: {
             password: string;
         };
@@ -546,18 +559,15 @@ export interface components {
         TokenPairResponse: {
             access: string;
             refresh: string;
+            /** Format: uuid */
+            session_id: string;
             user: components["schemas"]["CurrentUser"];
-        };
-        TokenRefresh: {
-            readonly access: string;
-            refresh: string;
-        };
-        TokenRefreshRequest: {
-            refresh: string;
         };
         /** @description Read model used by the admin user-management screens. */
         User: {
             readonly id: number;
+            /** Format: email */
+            readonly email: string;
             /** @description Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only. */
             readonly username: string;
             readonly first_name: string;
@@ -575,9 +585,11 @@ export interface components {
             readonly date_joined: string;
         };
         UserCreateRequest: {
+            /** Format: email */
+            email: string;
             username: string;
             password: string;
-            role: components["schemas"]["AssignableRoleEnum"];
+            role: components["schemas"]["RoleEnum"];
             first_name?: string;
             last_name?: string;
         };
@@ -628,6 +640,30 @@ export interface operations {
                     "application/json": components["schemas"]["TokenPairResponse"];
                 };
             };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     v1_auth_logout_create: {
@@ -652,6 +688,14 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     v1_auth_me_retrieve: {
@@ -671,6 +715,14 @@ export interface operations {
                     "application/json": components["schemas"]["CurrentUser"];
                 };
             };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     v1_auth_refresh_create: {
@@ -682,9 +734,9 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TokenRefreshRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["TokenRefreshRequest"];
-                "multipart/form-data": components["schemas"]["TokenRefreshRequest"];
+                "application/json": components["schemas"]["SessionRefreshRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["SessionRefreshRequest"];
+                "multipart/form-data": components["schemas"]["SessionRefreshRequest"];
             };
         };
         responses: {
@@ -693,7 +745,23 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TokenRefresh"];
+                    "application/json": components["schemas"]["SessionRefresh"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -952,7 +1020,7 @@ export interface operations {
                 /** @description Number of results to return per page. */
                 page_size?: number;
                 role?: string;
-                /** @description Match username or name */
+                /** @description Match email, username or name */
                 search?: string;
             };
             header?: never;
@@ -992,6 +1060,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["User"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -1042,6 +1134,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["User"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };

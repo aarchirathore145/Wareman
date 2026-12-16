@@ -4,7 +4,7 @@ import { notifications } from '@mantine/notifications';
 import { useState } from 'react';
 
 import { errorMessage } from '@/api/errors';
-import type { AssignableRole, User } from '@/api/types';
+import type { User } from '@/api/types';
 import { applyServerFieldErrors, zodValidator } from '@/lib/forms';
 
 import { useCreateUser, useSetPassword, useUpdateUser } from '../api';
@@ -47,13 +47,13 @@ function CreateUserForm({ onClose }: { onClose: () => void }) {
   const createUser = useCreateUser();
   const [formError, setFormError] = useState<unknown>(null);
   const form = useForm<CreateUserValues>({
-    initialValues: { username: '', first_name: '', last_name: '', role: 'technician', password: '', confirm: '' },
+    initialValues: { email: '', username: '', first_name: '', last_name: '', role: 'technician', password: '', confirm: '' },
     validate: zodValidator(createUserSchema),
   });
 
   const submit = form.onSubmit(({ confirm: _confirm, ...values }) => {
     setFormError(null);
-    createUser.mutate(values as CreateUserValues & { role: AssignableRole }, {
+    createUser.mutate(values, {
       onSuccess: (user) => {
         notifications.show({ color: 'green', message: `User ${user.username} created.` });
         onClose();
@@ -67,7 +67,8 @@ function CreateUserForm({ onClose }: { onClose: () => void }) {
   return (
     <form onSubmit={submit} noValidate>
       <Stack>
-        <TextInput label="Username" required data-autofocus autoComplete="off" {...form.getInputProps('username')} />
+        <TextInput label="Email" type="email" required data-autofocus autoComplete="email" {...form.getInputProps('email')} />
+        <TextInput label="Username" required autoComplete="off" {...form.getInputProps('username')} />
         <Group grow>
           <TextInput label="First name" {...form.getInputProps('first_name')} />
           <TextInput label="Last name" {...form.getInputProps('last_name')} />
@@ -118,7 +119,7 @@ function EditUserForm({ user, onClose }: { user: User; onClose: () => void }) {
     initialValues: {
       first_name: user.first_name,
       last_name: user.last_name,
-      role: user.role === 'auditor' ? 'auditor' : 'technician',
+      role: user.role,
     },
     validate: zodValidator(editUserSchema),
   });

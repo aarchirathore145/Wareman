@@ -16,15 +16,14 @@ export const API_BASE_URL = (
   'http://127.0.0.1:8000'
 ).replace(/\/+$/, '');
 
-/** Demo credentials come only from EVAL_* variables: nothing is hard-coded. */
-export function credentials(role: Role): { username: string; password: string } {
+export function credentials(role: Role): { email: string; password: string } {
   const prefix = `EVAL_${role.toUpperCase()}`;
-  const username = process.env[`${prefix}_USERNAME`] || `demo_${role}`;
+  const email = process.env[`${prefix}_EMAIL`] || `demo_${role}@example.test`;
   const password = process.env[`${prefix}_PASSWORD`];
   if (!password) {
     throw new Error(`${prefix}_PASSWORD is not set. See README "End-to-end tests".`);
   }
-  return { username, password };
+  return { email, password };
 }
 
 /** Where auth.setup.ts saves each role's signed-in browser state. */

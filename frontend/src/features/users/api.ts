@@ -44,10 +44,13 @@ export function useCreateUser() {
 
 export function useUpdateUser() {
   const invalidate = useInvalidateUsers();
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, ...changes }: UserUpdateRequest & { id: number }) =>
       api.patch<User>(`/api/v1/users/${id}/`, changes),
-    onSuccess: invalidate,
+    onSuccess: async () => {
+      await Promise.all([invalidate(), queryClient.invalidateQueries({ queryKey: queryKeys.me })]);
+    },
   });
 }
 

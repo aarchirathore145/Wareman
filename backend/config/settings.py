@@ -42,7 +42,7 @@ if render_host := env_str("RENDER_EXTERNAL_HOSTNAME"):  # injected by Render
     ALLOWED_HOSTS.append(render_host)
 
 INSTALLED_APPS = [
-    "django.contrib.admin",
+    "config.admin.WaremanAdminConfig",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
@@ -171,7 +171,7 @@ STORAGES = {
 # --------------------------------------------------------------------------- #
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework_simplejwt.authentication.JWTAuthentication",
+        "accounts.authentication.SessionJWTAuthentication",
     ],
     # Secure by default: every endpoint requires a logged-in user AND whatever
     # capability the view declares. Public endpoints must opt out explicitly.
@@ -217,7 +217,6 @@ SPECTACULAR_SETTINGS = {
     "COMPONENT_SPLIT_REQUEST": True,
     "ENUM_NAME_OVERRIDES": {
         "RoleEnum": "accounts.roles.Role",
-        "AssignableRoleEnum": "accounts.roles.ASSIGNABLE_ROLE_CHOICES",
         "LocationKindEnum": "warehouse.models.LocationKind",
         "MovementKindEnum": "warehouse.models.MovementKind",
         "PalletStatusEnum": "warehouse.models.PalletStatus",

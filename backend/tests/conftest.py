@@ -5,10 +5,10 @@ from collections.abc import Callable
 import pytest
 from django.core.cache import cache
 from rest_framework.test import APIClient
-from rest_framework_simplejwt.tokens import RefreshToken
 
 from accounts.models import User
 from accounts.roles import Role
+from accounts.sessions import issue_session
 
 PASSWORD = "Correct-Horse-Battery-9"
 
@@ -39,7 +39,9 @@ def make_user() -> Callable[..., User]:
     ) -> User:
         nonlocal counter
         counter += 1
-        user = User(username=username or f"{role}-{counter}", role=role, **extra)
+        username = username or f"{role}-{counter}"
+        extra.setdefault("email", f"{username}@example.test")
+        user = User(username=username, role=role, **extra)
         user.set_password(PASSWORD)
         user.save()
         return user
@@ -63,13 +65,20 @@ def technician(make_user: Callable[..., User]) -> User:
 
 
 @pytest.fixture
+def admin_user() -> User:
+    return User.objects.create_superuser(
+        username="django-admin", email="django-admin@example.test", password=PASSWORD
+    )
+
+
+@pytest.fixture
 def client_for() -> Callable[[User | None], APIClient]:
     """An API client authenticated with a *real* JWT, exercising the full auth stack."""
 
     def factory(user: User | None) -> APIClient:
         client = APIClient()
         if user is not None:
-            token = RefreshToken.for_user(user).access_token
+            token = issue_session(user).access_token
             client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
         return client
 

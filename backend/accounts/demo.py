@@ -15,10 +15,14 @@ from typing import Final
 
 from django.contrib.auth.password_validation import MinimumLengthValidator, validate_password
 from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.db import transaction
 
+from accounts.email import normalize_email
 from accounts.models import User
 from accounts.roles import Role
+from accounts.services import lock_active_administrators
+from accounts.sessions import revoke_user_sessions
 from accounts.validators import PasswordPolicyValidator
 
 
@@ -71,22 +75,37 @@ class DemoAccountError(Exception):
 
 def _ensure_account(spec: DemoAccountSpec, environ: Mapping[str, str]) -> DemoAccountResult:
     username = (environ.get(spec.username_var) or "").strip() or spec.default_username
+    email_var = f"{spec.env_prefix}_EMAIL"
     password = environ.get(spec.password_var) or ""
     if not password:
         return DemoAccountResult(
             username, spec.role, Outcome.SKIPPED, f"{spec.password_var} is not set"
         )
 
-    user = User.objects.filter(username=username).first()
+    email = normalize_email(environ.get(email_var) or f"{spec.default_username}@example.test")
+    user = User.objects.select_for_update().filter(username=username).first()
     created = user is None
-    user = user or User(username=username)
+    user = user or User(username=username, email=email)
+    if user.email != email or User.objects.filter(email=email).exclude(pk=user.pk).exists():
+        raise DemoAccountError(f"{email_var} conflicts with an existing account identity.")
 
+    try:
+        validate_email(email)
+    except ValidationError as exc:
+        raise DemoAccountError(f"{email_var} must be a valid email address.") from exc
     try:
         validate_password(password, user, password_validators=_DEMO_PASSWORD_VALIDATORS)
     except ValidationError as exc:
         raise DemoAccountError(f"{spec.password_var}: {' '.join(exc.messages)}") from exc
 
     is_admin = spec.role == Role.ADMIN
+    if (
+        user.is_active
+        and user.is_admin_role
+        and not is_admin
+        and not User.objects.filter(role=Role.ADMIN, is_active=True).exclude(pk=user.pk).exists()
+    ):
+        raise DemoAccountError("Keep at least one active Administrator.")
     desired = {"role": spec.role, "is_active": True, "is_staff": is_admin, "is_superuser": is_admin}
     changed = [field for field, value in desired.items() if getattr(user, field) != value]
     for field in changed:
@@ -103,6 +122,8 @@ def _ensure_account(spec: DemoAccountSpec, environ: Mapping[str, str]) -> DemoAc
         return DemoAccountResult(username, spec.role, Outcome.CREATED)
     if changed:
         user.save(update_fields=changed)
+        if "password" in changed:
+            revoke_user_sessions(user)
         return DemoAccountResult(username, spec.role, Outcome.UPDATED, ", ".join(changed))
     return DemoAccountResult(username, spec.role, Outcome.UNCHANGED)
 
@@ -110,4 +131,5 @@ def _ensure_account(spec: DemoAccountSpec, environ: Mapping[str, str]) -> DemoAc
 @transaction.atomic
 def ensure_demo_accounts(environ: Mapping[str, str] | None = None) -> list[DemoAccountResult]:
     env = os.environ if environ is None else environ
+    lock_active_administrators()
     return [_ensure_account(spec, env) for spec in DEMO_ACCOUNTS]

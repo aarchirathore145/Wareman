@@ -3,8 +3,13 @@ from __future__ import annotations
 from typing import Any
 
 from django.core.exceptions import ValidationError
+from django.core.validators import RegexValidator
 
 MAX_PASSWORD_LENGTH = 128
+validate_username = RegexValidator(
+    regex=r"^[A-Za-z0-9_.-]{3,32}$",
+    message="Use 3-32 characters: letters, digits, underscore, dot or hyphen.",
+)
 
 
 class PasswordPolicyValidator:

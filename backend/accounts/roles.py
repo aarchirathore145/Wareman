@@ -35,9 +35,3 @@ ROLE_CAPABILITIES: Final[Mapping[str, frozenset[Capability]]] = MappingProxyType
         Role.TECHNICIAN: frozenset({Capability.OPERATE_STOCK}),
     }
 )
-
-#: Roles an admin may grant through the API. Admin accounts are provisioned
-#: out-of-band (``seed_demo`` / ``createsuperuser``), so a compromised admin
-#: session cannot mint further admins through the UI.
-ASSIGNABLE_ROLES: Final = (Role.AUDITOR, Role.TECHNICIAN)
-ASSIGNABLE_ROLE_CHOICES: Final = [(role.value, role.label) for role in ASSIGNABLE_ROLES]

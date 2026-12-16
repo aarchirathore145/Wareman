@@ -1,7 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type PropsWithChildren, useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { notifications } from '@mantine/notifications';
+import { type PropsWithChildren, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 
 import { api } from '@/api/client';
+import { errorMessage } from '@/api/errors';
 import { queryKeys } from '@/api/queryKeys';
 import { waitForServer } from '@/api/serverWake';
 import type { Capability, CurrentUser, LoginRequest, TokenPairResponse } from '@/api/types';
@@ -13,25 +15,36 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const queryClient = useQueryClient();
   const tokens = useSyncExternalStore(tokenStore.subscribe, tokenStore.getSnapshot);
   const isLoggedIn = tokens !== null;
+  const sessionId = tokens?.sessionId;
+  const previousSession = useRef(sessionId);
 
   const me = useQuery({
-    queryKey: queryKeys.me,
+    queryKey: [...queryKeys.me, sessionId],
     queryFn: async ({ signal }) => {
       // Restoring a saved session (e.g. the next morning): let a sleeping server start first.
-      if (!queryClient.getQueryData(queryKeys.me)) await waitForServer();
+      if (!queryClient.getQueryData([...queryKeys.me, sessionId])) await waitForServer();
       return api.get<CurrentUser>('/api/v1/auth/me/', { signal });
     },
     enabled: isLoggedIn,
     staleTime: 30_000,
     // Picks up role changes or deactivation made by an admin in another session.
     refetchInterval: 30_000,
+    refetchOnWindowFocus: 'always',
   });
 
   // The session ended (logout here or in another tab, or revoked tokens):
   // drop every cached response so the next user never sees stale data.
   useEffect(() => {
-    if (!isLoggedIn) queryClient.removeQueries();
-  }, [isLoggedIn, queryClient]);
+    if (previousSession.current && previousSession.current !== sessionId) {
+      const currentProfileKey = [...queryKeys.me, sessionId];
+      queryClient.removeQueries({
+        predicate: ({ queryKey }) =>
+          queryKey.length !== currentProfileKey.length ||
+          !currentProfileKey.every((part, index) => queryKey[index] === part),
+      });
+    }
+    previousSession.current = sessionId;
+  }, [sessionId, queryClient]);
 
   const login = useCallback(
     async (credentials: LoginRequest) => {
@@ -39,19 +52,21 @@ export function AuthProvider({ children }: PropsWithChildren) {
         auth: false,
       });
       // Seed the cache first so the app renders immediately, without a /me round trip.
-      queryClient.setQueryData(queryKeys.me, data.user);
-      tokenStore.set({ access: data.access, refresh: data.refresh });
+      queryClient.setQueryData([...queryKeys.me, data.session_id], data.user);
+      tokenStore.set({ access: data.access, refresh: data.refresh, sessionId: data.session_id });
       return data.user;
     },
     [queryClient],
   );
 
   const logout = useCallback(async () => {
-    const refresh = tokenStore.getSnapshot()?.refresh;
-    tokenStore.clear();
-    if (refresh) {
-      // Best effort: the local session is already gone even if this request fails.
-      await api.post('/api/v1/auth/logout/', { refresh }, { auth: false }).catch(() => undefined);
+    const session = tokenStore.readCurrent();
+    if (!session) return;
+    try {
+      await api.post('/api/v1/auth/logout/', { refresh: session.refresh }, { auth: false });
+      if (tokenStore.readCurrent()?.sessionId === session.sessionId) tokenStore.clear();
+    } catch (error) {
+      notifications.show({ color: 'red', title: 'Could not sign out', message: errorMessage(error) });
     }
   }, []);
 

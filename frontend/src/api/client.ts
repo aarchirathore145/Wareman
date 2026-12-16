@@ -1,4 +1,4 @@
-import { tokenStore } from '@/auth/tokenStore';
+import { tokenStore, type Tokens } from '@/auth/tokenStore';
 import { API_BASE_URL } from '@/config';
 
 import { ApiError } from './errors';
@@ -43,64 +43,64 @@ async function send(method: Method, url: string, options: RequestOptions, access
 // --------------------------------------------------------------------------- //
 // Token refresh
 // --------------------------------------------------------------------------- //
-let refreshInFlight: Promise<string | null> | null = null;
+let refreshInFlight: { sessionId: string; result: Promise<string | null> } | undefined;
 
-/**
- * Exchange the refresh token for a new access token.
- *
- * Single-flight: if several requests get a 401 at the same time, they all wait
- * for one refresh request instead of each sending their own.
- */
-function refreshAccessToken(rejectedAccess: string | undefined): Promise<string | null> {
-  refreshInFlight ??= (async () => {
-    const current = tokenStore.getSnapshot();
-    if (!current) return null;
-    // Someone (this tab or another one) already refreshed: use that token.
-    if (current.access !== rejectedAccess) return current.access;
+async function rotateTokens(rejected: Tokens): Promise<string | null> {
+  const current = tokenStore.readCurrent();
+  if (!current || current.sessionId !== rejected.sessionId) return null;
+  if (current.access !== rejected.access) return current.access;
 
-    const response = await send('POST', buildUrl('/api/v1/auth/refresh/'), {
-      body: { refresh: current.refresh },
-    }).catch(() => null);
-    if (!response?.ok) {
-      // Refresh tokens are single-use. If another tab used ours first, it has
-      // already stored a new pair (tokenStore syncs tabs), so keep the session.
-      const latest = tokenStore.getSnapshot();
-      if (latest && latest.refresh !== current.refresh) return latest.access;
-      // Rejected by the server (4xx): sign out. Network/5xx: keep the session, the next poll retries.
-      if (response && response.status < 500) tokenStore.clear();
-      return null;
-    }
-    const data = (await response.json()) as TokenRefresh;
-    tokenStore.set({ access: data.access, refresh: data.refresh ?? current.refresh });
-    return data.access;
-  })().finally(() => {
-    refreshInFlight = null;
+  const response = await send('POST', buildUrl('/api/v1/auth/refresh/'), {
+    body: { refresh: current.refresh },
+  }).catch(() => null);
+  const data = response?.ok ? (await response.json()) as TokenRefresh : null;
+  const latest = tokenStore.readCurrent();
+  if (!latest || latest.sessionId !== current.sessionId) return null;
+  if (latest.refresh !== current.refresh) return latest.access;
+  if (!response?.ok) {
+    if (response?.status === 401) tokenStore.clear();
+    return null;
+  }
+  if (!data) return null;
+  tokenStore.set({ ...current, access: data.access, refresh: data.refresh ?? current.refresh });
+  return data.access;
+}
+
+function refreshAccessToken(rejected: Tokens): Promise<string | null> {
+  if (refreshInFlight?.sessionId === rejected.sessionId) return refreshInFlight.result;
+
+  // Web Locks also coordinate tabs sharing the same rotating refresh credential.
+  const rotation = navigator.locks
+    ? navigator.locks.request(`wms.refresh.${rejected.sessionId}`, () => rotateTokens(rejected))
+    : rotateTokens(rejected);
+  const result = Promise.resolve(rotation).finally(() => {
+    if (refreshInFlight?.result === result) refreshInFlight = undefined;
   });
-  return refreshInFlight;
+  refreshInFlight = { sessionId: rejected.sessionId, result };
+  return result;
 }
 
 async function request<T>(method: Method, path: string, options: RequestOptions = {}): Promise<T> {
   const url = buildUrl(path, options.query);
   const useAuth = options.auth ?? true;
-  const access = useAuth ? tokenStore.getSnapshot()?.access : undefined;
+  const session = useAuth ? tokenStore.getSnapshot() : null;
 
-  let response = await send(method, url, options, access);
+  let response = await send(method, url, options, session?.access);
 
-  if (response.status === 401 && useAuth && access) {
-    // `null` means either the refresh token was rejected (the store is already
-    // cleared) or the network failed (keep the session; the next poll retries).
-    const renewed = await refreshAccessToken(access);
-    if (renewed) {
+  if (response.status === 401 && session) {
+    const renewed = await refreshAccessToken(session);
+    if (renewed && tokenStore.getSnapshot()?.sessionId === session.sessionId) {
       response = await send(method, url, options, renewed);
-      // Unauthorised even with a fresh token: the account was deactivated or its
-      // password reset. Clearing the store sends every tab to /login.
-      if (response.status === 401) tokenStore.clear();
+      if (response.status === 401 && tokenStore.readCurrent()?.access === renewed) tokenStore.clear();
     }
   }
 
   if (!response.ok) throw await ApiError.fromResponse(response);
-  if (response.status === 204) return undefined as T;
-  return (await response.json()) as T;
+  const data = response.status === 204 ? undefined : await response.json();
+  if (session && tokenStore.readCurrent()?.sessionId !== session.sessionId) {
+    throw new DOMException('The session changed before the request completed.', 'AbortError');
+  }
+  return data as T;
 }
 
 export const api = {

@@ -10,11 +10,14 @@ import { LoginPage } from './support/pages';
  */
 for (const role of ROLES) {
   setup(`sign in as ${role}`, async ({ page }) => {
-    const { username, password } = credentials(role);
+    const { email, password } = credentials(role);
     await page.goto('/login');
-    await new LoginPage(page).signIn(username, password);
+    await new LoginPage(page).signIn(email, password);
 
     await expect(page.getByTestId('current-role')).toHaveText(ROLE_LABEL[role]);
+    await expect(page.getByRole('heading', {
+      name: role === 'auditor' ? 'Auditor dashboard' : 'Warehouse map',
+    })).toBeVisible();
     await page.context().storageState({ path: storageStatePath(role) });
   });
 }

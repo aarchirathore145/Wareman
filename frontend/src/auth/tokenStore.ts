@@ -13,7 +13,11 @@ import { z } from 'zod';
  */
 const STORAGE_KEY = 'wms.session';
 
-const tokensSchema = z.object({ access: z.string().min(1), refresh: z.string().min(1) });
+const tokensSchema = z.object({
+  access: z.string().min(1),
+  refresh: z.string().min(1),
+  sessionId: z.uuid(),
+});
 export type Tokens = z.infer<typeof tokensSchema>;
 
 type Listener = () => void;
@@ -36,15 +40,22 @@ class TokenStore {
   constructor() {
     // Another tab logged in, refreshed or logged out.
     window.addEventListener('storage', (event) => {
-      if (event.key === STORAGE_KEY || event.key === null) {
-        this.#tokens = readStorage();
-        this.#emit();
-      }
+      if (event.key === STORAGE_KEY || event.key === null) this.readCurrent();
     });
   }
 
   /** Stable snapshot (same object until it changes), as useSyncExternalStore requires. */
   readonly getSnapshot = (): Tokens | null => this.#tokens;
+
+  readCurrent(): Tokens | null {
+    const saved = readStorage();
+    if (saved?.sessionId !== this.#tokens?.sessionId || saved?.access !== this.#tokens?.access
+        || saved?.refresh !== this.#tokens?.refresh) {
+      this.#tokens = saved;
+      this.#emit();
+    }
+    return this.#tokens;
+  }
 
   readonly subscribe = (listener: Listener): (() => void) => {
     this.#listeners.add(listener);

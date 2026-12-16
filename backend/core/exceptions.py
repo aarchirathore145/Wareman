@@ -21,6 +21,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any, ClassVar
 
 from django.conf import settings
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -73,19 +74,31 @@ def _envelope(code: str, message: str, fields: dict[str, list[str]] | None = Non
     return {"error": error}
 
 
+def log_sensitive_error(boundary: str, error: Exception) -> None:
+    # Database exception details can include the entire failed account row.
+    logger.error("Unhandled %s error (%s)", boundary, type(error).__name__)
+
+
 def api_exception_handler(exc: Exception, context: dict[str, Any]) -> Response | None:
     if isinstance(exc, DomainError):
         fields = {exc.field: [exc.message]} if exc.field else None
         return Response(_envelope(exc.code, exc.message, fields), status=exc.status_code)
+
+    if isinstance(exc, DjangoValidationError):
+        exc = ValidationError(getattr(exc, "message_dict", None) or exc.messages)
 
     # Let DRF build the response first: it already maps Http404/PermissionDenied
     # and sets headers such as WWW-Authenticate and Retry-After.
     response = drf_exception_handler(exc, context)
 
     if response is None:
-        if settings.DEBUG:
+        view = context.get("view")
+        if getattr(view, "sensitive_account_data", False):
+            log_sensitive_error(type(view).__name__, exc)
+        elif settings.DEBUG:
             return None  # keep Django's debug traceback page during development
-        logger.exception("Unhandled API error", exc_info=exc)
+        else:
+            logger.exception("Unhandled API error", exc_info=exc)
         return Response(
             _envelope("server_error", "Something went wrong on our side. Please try again."),
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,

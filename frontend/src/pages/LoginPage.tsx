@@ -7,16 +7,23 @@ import { z } from 'zod';
 
 import { errorMessage } from '@/api/errors';
 import { useServerWaking, waitForServer } from '@/api/serverWake';
+import type { CurrentUser } from '@/api/types';
 import { useAuth } from '@/auth/context';
 import { zodValidator } from '@/lib/forms';
 
 const loginSchema = z.object({
-  username: z.string().trim().min(1, 'Enter your username'),
+  email: z.string().trim().min(1, 'Enter your email address'),
   password: z.string().min(1, 'Enter your password'),
 });
 
+function defaultWorkspace(user: CurrentUser) {
+  return user.capabilities.includes('view_dashboard') && !user.capabilities.includes('operate_stock')
+    ? '/dashboard'
+    : '/';
+}
+
 export function LoginPage() {
-  const { status, login } = useAuth();
+  const { user, login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [error, setError] = useState<unknown>(null);
@@ -29,22 +36,22 @@ export function LoginPage() {
   }, []);
 
   const from = (location.state as { from?: RouterLocation } | null)?.from;
-  const destination = from ? `${from.pathname}${from.search}` : '/';
+  const destination = from ? `${from.pathname}${from.search}` : undefined;
 
   const form = useForm({
-    initialValues: { username: '', password: '' },
+    initialValues: { email: '', password: '' },
     validate: zodValidator(loginSchema),
   });
 
-  if (status === 'authenticated') return <Navigate to={destination} replace />;
+  if (user) return <Navigate to={destination ?? defaultWorkspace(user)} replace />;
 
   const submit = form.onSubmit(async (values) => {
     setSubmitting(true);
     setError(null);
     try {
       await waitForServer();
-      await login({ username: values.username.trim(), password: values.password });
-      navigate(destination, { replace: true });
+      const signedInUser = await login({ email: values.email.trim(), password: values.password });
+      navigate(destination ?? defaultWorkspace(signedInUser), { replace: true });
     } catch (caught) {
       setError(caught);
       form.setFieldValue('password', '');
@@ -76,12 +83,13 @@ export function LoginPage() {
               </Alert>
             )}
             <TextInput
-              label="Username"
+              label="Email"
+              type="email"
               autoComplete="username"
               required
               data-autofocus
               autoFocus
-              {...form.getInputProps('username')}
+              {...form.getInputProps('email')}
             />
             <PasswordInput
               label="Password"

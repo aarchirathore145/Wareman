@@ -23,13 +23,16 @@ def _migrate_warehouse(name):
     target = [("warehouse", name)]
     executor.migrate(target)
     if name is not None:
-        return executor.loader.project_state(target).apps
+        return executor.loader.project_state(
+            target + executor.loader.graph.leaf_nodes("accounts")
+        ).apps
 
 
 @pytest.fixture
 def migrate_warehouse():
+    latest = MigrationExecutor(connection).loader.graph.leaf_nodes("warehouse")
     yield _migrate_warehouse
-    _migrate_warehouse(FINAL)
+    MigrationExecutor(connection).migrate(latest)
 
 
 def _legacy_snapshot(apps):
@@ -67,7 +70,10 @@ def test_upgrade_and_rollback_preserve_legacy_records_and_api(migrate_warehouse,
     legacy_movements = apps.get_model("warehouse", "Movement").objects
     legacy_locations = apps.get_model("warehouse", "Location").objects
     user = apps.get_model("accounts", "User").objects.create(
-        username="legacy_operator", role="technician", password=make_password("Fixture-Only-42")
+        username="legacy_operator",
+        email="legacy_operator@example.test",
+        role="technician",
+        password=make_password("Fixture-Only-42"),
     )
     shuttle = apps.get_model("warehouse", "Shuttle").objects.get(identifier="SH-01")
     loaded_at = timezone.now() - timedelta(days=1)

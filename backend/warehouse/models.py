@@ -494,3 +494,46 @@ class Occupancy(models.Model):
 
     def __str__(self) -> str:
         return f"Pallet {self.pallet_id} at location {self.location_id}"
+
+
+class AuditOutcome(models.TextChoices):
+    SUCCEEDED = "succeeded", "Succeeded"
+    REJECTED = "rejected", "Rejected"
+
+
+class AuditLog(models.Model):
+    """Append-only business events. Only the account writers use it in Milestone 2."""
+
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="audit_events"
+    )
+    recorded_at = models.DateTimeField(default=timezone.now)
+    action = models.CharField(max_length=64)
+    subject_type = models.CharField(max_length=32)
+    subject_id = models.PositiveBigIntegerField()
+    outcome = models.CharField(
+        max_length=16, choices=AuditOutcome.choices, default=AuditOutcome.SUCCEEDED
+    )
+    reason_code = models.CharField(max_length=64, blank=True, default="")
+    reason = models.TextField(blank=True, default="")
+    before = models.JSONField(null=True, blank=True)
+    after = models.JSONField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(outcome__in=AuditOutcome.values), name="audit_outcome_known"
+            ),
+            models.CheckConstraint(
+                condition=~Q(outcome=AuditOutcome.REJECTED) | Q(reason_code__regex=r"\S"),
+                name="audit_rejection_has_reason",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["recorded_at", "id"], name="audit_time_idx"),
+            models.Index(fields=["actor", "recorded_at", "id"], name="audit_actor_time_idx"),
+            models.Index(fields=["subject_type", "subject_id"], name="audit_subject_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.action} for {self.subject_type} {self.subject_id}"
