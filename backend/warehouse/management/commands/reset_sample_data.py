@@ -20,6 +20,7 @@ from django.db import transaction
 
 from accounts.models import User
 from accounts.roles import Role
+from warehouse.mode import WarehouseModeUnavailable
 from warehouse.sample_data import DEFAULT_SEED, delete_sample_history, ensure_sample_history
 
 
@@ -44,6 +45,12 @@ class Command(BaseCommand):
                 f"database ({configured!r})."
             )
 
+        try:
+            self._reset(options)
+        except WarehouseModeUnavailable as exc:
+            raise CommandError(exc.message) from exc
+
+    def _reset(self, options: dict[str, Any]) -> None:
         with transaction.atomic():
             pallets, movements = delete_sample_history()
             self.stdout.write(f"Deleted {pallets} sample pallets and {movements} movements.")

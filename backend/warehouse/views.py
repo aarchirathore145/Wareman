@@ -15,6 +15,7 @@ from rest_framework.views import APIView
 from accounts.roles import Capability
 from warehouse import selectors, services
 from warehouse.layout import LOCATION_CODE_PATTERN
+from warehouse.mode_views import LegacyWarehouseView
 from warehouse.models import Location, Movement, Pallet, Shuttle
 from warehouse.serializers import (
     DailyOccupancySerializer,
@@ -31,7 +32,7 @@ from warehouse.serializers import (
 
 
 @extend_schema(tags=["warehouse"])
-class LocationViewSet(viewsets.ReadOnlyModelViewSet):
+class LocationViewSet(LegacyWarehouseView, viewsets.ReadOnlyModelViewSet):
     """The warehouse map: every grid cell with its in-stock pallet (if any)."""
 
     serializer_class = LocationSerializer
@@ -58,6 +59,7 @@ class LocationViewSet(viewsets.ReadOnlyModelViewSet):
 )
 @extend_schema(tags=["warehouse"])
 class PalletViewSet(
+    LegacyWarehouseView,
     mixins.ListModelMixin,
     mixins.RetrieveModelMixin,
     mixins.CreateModelMixin,
@@ -114,7 +116,7 @@ class PalletViewSet(
 
 
 @extend_schema(tags=["dashboard"])
-class MovementViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
+class MovementViewSet(LegacyWarehouseView, mixins.ListModelMixin, viewsets.GenericViewSet):
     """Audit log of every load and unload, newest first."""
 
     serializer_class = MovementSerializer
@@ -123,7 +125,7 @@ class MovementViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
 
 
 @extend_schema(tags=["warehouse"])
-class ShuttleViewSet(viewsets.ReadOnlyModelViewSet):
+class ShuttleViewSet(LegacyWarehouseView, viewsets.ReadOnlyModelViewSet):
     serializer_class = ShuttleSerializer
     queryset = Shuttle.objects.all()
     lookup_field = "identifier"
@@ -131,7 +133,7 @@ class ShuttleViewSet(viewsets.ReadOnlyModelViewSet):
 
 
 @extend_schema(tags=["dashboard"], responses=WarehouseSummarySerializer)
-class DashboardSummaryView(APIView):
+class DashboardSummaryView(LegacyWarehouseView, APIView):
     required_capability = Capability.VIEW_DASHBOARD
 
     def get(self, request: Request) -> Response:
@@ -147,7 +149,7 @@ class DashboardSummaryView(APIView):
     ],
     responses=DailyOccupancySerializer(many=True),
 )
-class OccupancyHistoryView(APIView):
+class OccupancyHistoryView(LegacyWarehouseView, APIView):
     """End-of-day occupancy for the last N days; today's point is the live value."""
 
     required_capability = Capability.VIEW_DASHBOARD

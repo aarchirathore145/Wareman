@@ -16,7 +16,8 @@ for (const role of ROLES) {
 
     await expect(page.getByTestId('current-role')).toHaveText(ROLE_LABEL[role]);
     await expect(page.getByRole('heading', {
-      name: role === 'auditor' ? 'Auditor dashboard' : 'Warehouse map',
+      name: role === 'auditor' && process.env.E2E_WAREHOUSE_MODE !== 'revised'
+        ? 'Auditor dashboard' : 'Warehouse map',
     })).toBeVisible();
     await page.context().storageState({ path: storageStatePath(role) });
   });

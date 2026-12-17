@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Location, Pallet } from '@/api/types';
+import type { Location, Pallet, RevisedMapCell } from '@/api/types';
 
 import {
   cellAccessibleName,
@@ -43,6 +43,18 @@ describe('grid helpers', () => {
     expect(cellAccessibleName(cell('B1', true))).toBe('B1, occupied by pallet PLT-1');
     expect(cellAccessibleName(cell('C1'))).toBe('C1, free');
     expect(cellAccessibleName(cell('A1'))).toBe('A1, transfer point');
+  });
+
+  it('announces revised maintenance and uses the revised pallet code', () => {
+    const blocked: RevisedMapCell = {
+      code: 'C1', kind: 'storage', status: 'BLOCKED', zone: null,
+      pallet: null, maintenance_reason: 'Inspect rack',
+    };
+    expect(cellAccessibleName(blocked)).toBe('C1, blocked');
+    expect(cellAccessibleName({
+      ...blocked, status: 'OCCUPIED',
+      pallet: { code: 'REV-1', category_code: 'DEMO_GENERAL', description: '' },
+    })).toBe('C1, occupied by pallet REV-1');
   });
 
   it.each([

@@ -125,6 +125,7 @@ def test_upgrade_and_rollback_preserve_legacy_records_and_api(migrate_warehouse,
     assert RevisedPallet._meta.db_table not in connection.introspection.table_names()
     assert _legacy_snapshot(migrate_warehouse(FINAL)) == original
 
+    migrate_warehouse("0007_warehouse_layout_mode")
     api = client_for(User.objects.get(pk=user.pk))
     grid = api.get("/api/v1/locations/")
     assert grid.status_code == 200

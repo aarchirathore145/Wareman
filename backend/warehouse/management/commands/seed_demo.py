@@ -17,6 +17,7 @@ from django.db import transaction
 from accounts.demo import DemoAccountError, Outcome, ensure_demo_accounts
 from accounts.models import User
 from accounts.roles import Role
+from warehouse.mode import WarehouseModeUnavailable, lock_legacy_writer
 from warehouse.models import Shuttle, ShuttleStatus
 from warehouse.sample_data import DEFAULT_SEED, ensure_sample_history
 
@@ -34,6 +35,11 @@ class Command(BaseCommand):
 
     @transaction.atomic
     def handle(self, *args: Any, **options: Any) -> None:
+        if not options["skip_history"]:
+            try:
+                lock_legacy_writer()
+            except WarehouseModeUnavailable as exc:
+                raise CommandError("Use --skip-history in a revised layout database.") from exc
         try:
             results = ensure_demo_accounts()
         except DemoAccountError as exc:

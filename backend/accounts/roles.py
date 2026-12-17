@@ -24,6 +24,7 @@ class Role(models.TextChoices):
 
 class Capability(StrEnum):
     MANAGE_USERS = "manage_users"
+    MANAGE_WAREHOUSE = "manage_warehouse"
     OPERATE_STOCK = "operate_stock"
     VIEW_DASHBOARD = "view_dashboard"
 

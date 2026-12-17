@@ -15,10 +15,14 @@ import {
 } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { IconBuildingWarehouse, IconLogout, IconMoon, IconSun } from '@tabler/icons-react';
-import { Link, Outlet, useLocation, useNavigation } from 'react-router';
+import { Link, Navigate, Outlet, useLocation, useNavigation } from 'react-router';
 
 import { useAuth } from '@/auth/context';
+import { FullPageLoader } from '@/components/FullPageLoader';
+import { QueryErrorAlert } from '@/components/QueryErrorAlert';
 import { useShuttleAvailabilityNotifications } from '@/features/shuttle/api';
+
+import { useWarehouseMode } from '@/features/warehouse/revisedApi';
 
 import { NAV_ITEMS } from './navigation';
 
@@ -30,8 +34,12 @@ export function AppLayout() {
   const { setColorScheme } = useMantineColorScheme();
   const colorScheme = useComputedColorScheme('light');
 
-  const items = NAV_ITEMS.filter((item) => !item.capability || can(item.capability));
-  useShuttleAvailabilityNotifications(can('operate_stock'));
+  const mode = useWarehouseMode();
+  const legacy = mode.data?.mode === 'legacy';
+  const isLegacyPage = (path: string) => path === '/shuttle' || path === '/dashboard';
+  const items = NAV_ITEMS.filter((item) => (legacy || !isLegacyPage(item.to))
+    && (!item.capability || can(item.capability)));
+  useShuttleAvailabilityNotifications(legacy && can('operate_stock'));
 
   return (
     <AppShell
@@ -125,7 +133,9 @@ export function AppLayout() {
       </AppShell.Navbar>
 
       <AppShell.Main>
-        <Outlet />
+        {mode.isPending && <FullPageLoader label="Loading warehouse…" />}
+        {mode.isError && <QueryErrorAlert error={mode.error} onRetry={() => void mode.refetch()} />}
+        {mode.isSuccess && (!legacy && isLegacyPage(pathname) ? <Navigate to="/" replace /> : <Outlet />)}
       </AppShell.Main>
     </AppShell>
   );

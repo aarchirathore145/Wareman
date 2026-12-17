@@ -35,6 +35,7 @@ from warehouse.exceptions import (
     PalletNotInStock,
     ShuttleUnavailable,
 )
+from warehouse.mode import lock_legacy_writer
 from warehouse.models import Location, Movement, MovementKind, Pallet, PalletStatus, Shuttle
 
 logger = logging.getLogger(__name__)
@@ -84,6 +85,7 @@ def _record_movement(
 @transaction.atomic
 def load_pallet(command: LoadCommand, *, actor: User | None, at: datetime | None = None) -> Pallet:
     """Palletise at A1 and transfer the pallet to ``command.location_code``."""
+    lock_legacy_writer()
     at = at or timezone.now()
     shuttle = _acquire_shuttle()
 
@@ -128,6 +130,7 @@ def load_pallet(command: LoadCommand, *, actor: User | None, at: datetime | None
 @transaction.atomic
 def unload_pallet(pallet_id: int, *, actor: User | None, at: datetime | None = None) -> Pallet:
     """Transfer the pallet back to A1; it leaves warehouse stock immediately."""
+    lock_legacy_writer()
     at = at or timezone.now()
     shuttle = _acquire_shuttle()
 

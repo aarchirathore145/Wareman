@@ -102,6 +102,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Authenticate first, then fence all handlers from the other warehouse mode. */
         get: operations["v1_dashboard_summary_retrieve"];
         put?: never;
         post?: never;
@@ -227,6 +228,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Authenticate first, then fence all handlers from the other warehouse mode. */
         get: operations["v1_shuttles_list"];
         put?: never;
         post?: never;
@@ -243,6 +245,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Authenticate first, then fence all handlers from the other warehouse mode. */
         get: operations["v1_shuttles_retrieve"];
         put?: never;
         post?: never;
@@ -325,6 +328,124 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/warehouse/location/{code}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Authenticate first, then fence all handlers from the other warehouse mode. */
+        get: operations["v1_warehouse_location_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouse/location/{code}/block/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Authenticate first, then fence all handlers from the other warehouse mode. */
+        post: operations["v1_warehouse_location_block_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouse/location/{code}/reopen/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Authenticate first, then fence all handlers from the other warehouse mode. */
+        post: operations["v1_warehouse_location_reopen_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouse/map/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Authenticate first, then fence all handlers from the other warehouse mode. */
+        get: operations["v1_warehouse_map_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouse/mode/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_warehouse_mode_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouse/placement-pallets/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Authenticate first, then fence all handlers from the other warehouse mode. */
+        get: operations["v1_warehouse_placement_pallets_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouse/zones/{code}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Authenticate first, then fence all handlers from the other warehouse mode. */
+        patch: operations["v1_warehouse_zones_partial_update"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -334,7 +455,16 @@ export interface components {
             error: components["schemas"]["ErrorDetails"];
         };
         /** @enum {string} */
-        CapabilitiesEnum: "manage_users" | "operate_stock" | "view_dashboard";
+        CapabilitiesEnum: "manage_users" | "manage_warehouse" | "operate_stock" | "view_dashboard";
+        Capacity: {
+            racks: number;
+            occupied: number;
+            free: number;
+            blocked: number;
+            usable: number;
+            /** Format: double */
+            utilization: number | null;
+        };
         /** @description The logged-in user, including the capabilities the UI gates on. */
         CurrentUser: {
             readonly id: number;
@@ -395,6 +525,31 @@ export interface components {
         LogoutRequest: {
             refresh: string;
         };
+        MaintenanceReasonRequest: {
+            reason: string;
+        };
+        MapCell: {
+            code: string;
+            kind: components["schemas"]["LocationKindEnum"];
+            status: components["schemas"]["MapCellStatusEnum"];
+            zone: components["schemas"]["ZoneSummary"] | null;
+            pallet: components["schemas"]["PalletSummary"] | null;
+            maintenance_reason: string;
+        };
+        /**
+         * @description * `FREE` - Free
+         *     * `OCCUPIED` - Occupied
+         *     * `BLOCKED` - Blocked
+         *     * `DOCK` - Transfer point
+         * @enum {string}
+         */
+        MapCellStatusEnum: "FREE" | "OCCUPIED" | "BLOCKED" | "DOCK";
+        /**
+         * @description * `legacy` - Legacy
+         *     * `revised` - Revised
+         * @enum {string}
+         */
+        ModeEnum: "legacy" | "revised";
         /** @description An audit-log entry, including enough pallet context to read it standalone. */
         Movement: {
             readonly id: number;
@@ -506,12 +661,25 @@ export interface components {
          * @enum {string}
          */
         PalletStatusEnum: "stored" | "unloaded";
+        PalletSummary: {
+            code: string;
+            category_code: string;
+            description: string;
+        };
         /** @description PATCH payload. Every field is optional; omitted fields are left unchanged. */
         PatchedUserUpdateRequest: {
             role?: components["schemas"]["RoleEnum"];
             first_name?: string;
             last_name?: string;
             is_active?: boolean;
+        };
+        PatchedZonePolicyRequest: {
+            occupied_slot_cap?: number;
+            allowed_categories?: string[];
+        };
+        PlacementPallet: {
+            code: string;
+            category_code: string;
         };
         ProductStock: {
             product_name: string;
@@ -593,6 +761,14 @@ export interface components {
             first_name?: string;
             last_name?: string;
         };
+        WarehouseMode: {
+            mode: components["schemas"]["ModeEnum"];
+        };
+        WarehouseSnapshot: {
+            cells: components["schemas"]["MapCell"][];
+            capacity: components["schemas"]["Capacity"];
+            eligible_racks: string[] | null;
+        };
         WarehouseSummary: {
             capacity: number;
             occupied: number;
@@ -607,6 +783,13 @@ export interface components {
             top_products: components["schemas"]["ProductStock"][];
             /** Format: date-time */
             as_of: string;
+        };
+        ZoneSummary: {
+            code: string;
+            allowed_categories: string[];
+            occupied_slot_cap: number;
+            occupied: number;
+            racks: number;
         };
     };
     responses: never;
@@ -1202,6 +1385,382 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    v1_warehouse_location_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MapCell"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    v1_warehouse_location_block_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MaintenanceReasonRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["MaintenanceReasonRequest"];
+                "multipart/form-data": components["schemas"]["MaintenanceReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    v1_warehouse_location_reopen_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    v1_warehouse_map_retrieve: {
+        parameters: {
+            query?: {
+                pallet?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarehouseSnapshot"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    v1_warehouse_mode_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarehouseMode"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    v1_warehouse_placement_pallets_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlacementPallet"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    v1_warehouse_zones_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedZonePolicyRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedZonePolicyRequest"];
+                "multipart/form-data": components["schemas"]["PatchedZonePolicyRequest"];
+            };
+        };
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
         };
     };

@@ -41,6 +41,7 @@ def validate_iana_timezone(value: str) -> None:
 
 class Warehouse(models.Model):
     code = models.CharField(max_length=32, unique=True)
+    revised_layout_enabled = models.BooleanField(default=False, editable=False)
     rows = models.SmallIntegerField(default=5)
     columns = models.SmallIntegerField(default=5)
     timezone = models.CharField(

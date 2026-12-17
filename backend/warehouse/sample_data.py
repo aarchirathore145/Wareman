@@ -30,6 +30,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from accounts.models import User
+from warehouse.mode import lock_legacy_writer
 from warehouse.models import Location, Movement, MovementKind, Pallet, PalletStatus, Shuttle
 
 DEFAULT_SEED: Final = 20261201
@@ -147,6 +148,7 @@ def _simulate(rng: random.Random, free: list[Location], now: datetime) -> _Simul
 def ensure_sample_history(
     *, actor: User | None, seed: int = DEFAULT_SEED, now: datetime | None = None
 ) -> SampleHistoryResult:
+    lock_legacy_writer()
     if Pallet.objects.filter(is_sample=True).exists():
         return SampleHistoryResult(created=False, reason="sample history already present")
     shuttle = Shuttle.objects.order_by("identifier").first()
@@ -196,6 +198,7 @@ def ensure_sample_history(
 @transaction.atomic
 def delete_sample_history() -> tuple[int, int]:
     """Remove only rows created by the generator. Returns (pallets, movements) deleted."""
+    lock_legacy_writer()
     movements, _ = Movement.objects.filter(pallet__is_sample=True).delete()
     pallets, _ = Pallet.objects.filter(is_sample=True).delete()
     return pallets, movements

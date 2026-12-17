@@ -2,7 +2,7 @@ import { createBrowserRouter } from 'react-router';
 
 import { RequireAuth, RequireCapability } from '@/auth/guards';
 import { ShuttlePage } from '@/features/shuttle/ShuttlePage';
-import { WarehousePage } from '@/features/warehouse/WarehousePage';
+import { WarehouseHome } from '@/features/warehouse/WarehouseHome';
 import { LoginPage } from '@/pages/LoginPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { RouteErrorPage } from '@/pages/RouteErrorPage';
@@ -18,7 +18,7 @@ export const router = createBrowserRouter([
       {
         element: <AppLayout />,
         children: [
-          { index: true, element: <WarehousePage /> },
+          { index: true, element: <WarehouseHome /> },
           { path: 'shuttle', element: <ShuttlePage /> },
           {
             element: <RequireCapability capability="view_dashboard" />,

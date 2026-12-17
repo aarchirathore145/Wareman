@@ -1,14 +1,13 @@
-import { IconArrowsExchange, IconCircleCheck, IconPackage } from '@tabler/icons-react';
+import { IconArrowsExchange, IconBan, IconCircleCheck, IconPackage } from '@tabler/icons-react';
 import { memo, type ReactNode } from 'react';
 
-import type { Location } from '@/api/types';
-
-import { cellAccessibleName, cellState, splitPalletNumber } from '../grid';
+import { cellAccessibleName, cellPalletNumber, cellState, splitPalletNumber, type GridCell } from '../grid';
 import classes from './WarehouseGrid.module.css';
 
 interface LocationCellProps {
-  location: Location;
+  location: GridCell;
   selected: boolean;
+  eligible?: boolean;
   onSelect: (code: string) => void;
 }
 
@@ -17,14 +16,14 @@ interface LocationCellProps {
  * Query's structural sharing unchanged cells keep the same object identity,
  * so only bays whose data actually changed re-render.
  */
-export const LocationCell = memo(function LocationCell({ location, selected, onSelect }: LocationCellProps) {
+export const LocationCell = memo(function LocationCell({ location, selected, onSelect, eligible }: LocationCellProps) {
   const state = cellState(location);
 
   let icon: ReactNode;
   let caption: ReactNode;
   if (state === 'occupied') {
     icon = <IconPackage size={18} stroke={1.75} className={classes.icon} aria-hidden />;
-    const { head, tail } = splitPalletNumber(location.pallet?.pallet_number ?? '');
+    const { head, tail } = splitPalletNumber(cellPalletNumber(location) ?? '');
     caption = (
       <>
         <span className={classes.captionHead}>{head}</span>
@@ -38,9 +37,12 @@ export const LocationCell = memo(function LocationCell({ location, selected, onS
         Transfer<span className={classes.captionExtra}> point</span>
       </>
     );
+  } else if (state === 'blocked') {
+    icon = <IconBan size={18} stroke={1.75} className={classes.icon} aria-hidden />;
+    caption = 'Blocked';
   } else {
     icon = <IconCircleCheck size={18} stroke={1.75} className={classes.icon} aria-hidden />;
-    caption = 'Free';
+    caption = eligible ? 'Eligible' : 'Free';
   }
 
   return (
@@ -49,8 +51,9 @@ export const LocationCell = memo(function LocationCell({ location, selected, onS
       className={classes.cell}
       data-state={state}
       data-selected={selected || undefined}
+      data-eligible={eligible || undefined}
       data-testid={`cell-${location.code}`}
-      aria-label={cellAccessibleName(location)}
+      aria-label={`${cellAccessibleName(location)}${eligible ? ', eligible rack' : ''}`}
       aria-pressed={selected}
       onClick={() => onSelect(location.code)}
     >

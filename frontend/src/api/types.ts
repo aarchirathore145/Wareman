@@ -22,6 +22,11 @@ export type UserUpdateRequest = Schemas['PatchedUserUpdateRequest'];
 export type SetPasswordRequest = Schemas['SetPasswordRequest'];
 
 export type Location = Schemas['Location'];
+export type RevisedMapCell = Schemas['MapCell'];
+export type WarehouseSnapshot = Schemas['WarehouseSnapshot'];
+export type WarehouseMode = Schemas['WarehouseMode']['mode'];
+export type PlacementPallet = Schemas['PlacementPallet'];
+export type ZonePolicyRequest = Schemas['PatchedZonePolicyRequest'];
 export type Pallet = Schemas['Pallet'];
 export type PalletDetail = Schemas['PalletDetail'];
 export type PalletMovement = Schemas['PalletMovement'];

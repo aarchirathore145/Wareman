@@ -82,6 +82,20 @@
   color: var(--wms-occupied-ink);
 }
 
+.cell[data-state='blocked'] {
+  background: var(--wms-ground);
+  border-color: var(--wms-ink-muted);
+  color: var(--wms-ink);
+}
+
+.cell[data-state='blocked'] .caption {
+  color: var(--wms-ink);
+}
+
+.cell[data-eligible] {
+  border-width: 3px;
+}
+
 .cell[data-state='transfer'] {
   border: 5px solid transparent;
   background:

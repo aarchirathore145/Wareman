@@ -1,20 +1,19 @@
 import { Skeleton } from '@mantine/core';
 import { Fragment } from 'react';
 
-import type { Location } from '@/api/types';
-
-import { COLUMNS, ROWS } from '../grid';
+import { COLUMNS, ROWS, type GridCell } from '../grid';
 import { LocationCell } from './LocationCell';
 import classes from './WarehouseGrid.module.css';
 
 interface WarehouseGridProps {
-  locations: ReadonlyMap<string, Location>;
+  locations: ReadonlyMap<string, GridCell>;
+  eligibleCodes?: ReadonlySet<string>;
   selectedCode: string | null;
   onSelect: (code: string) => void;
 }
 
 /** The 5x5 floor plan with column (A–E) and row (1–5) axis labels. */
-export function WarehouseGrid({ locations, selectedCode, onSelect }: WarehouseGridProps) {
+export function WarehouseGrid({ locations, selectedCode, onSelect, eligibleCodes }: WarehouseGridProps) {
   return (
     <div className={classes.grid} role="group" aria-label="Warehouse floor map">
       <span aria-hidden />
@@ -36,6 +35,7 @@ export function WarehouseGrid({ locations, selectedCode, onSelect }: WarehouseGr
                 key={code}
                 location={location}
                 selected={code === selectedCode}
+                eligible={eligibleCodes?.has(code)}
                 onSelect={onSelect}
               />
             ) : (
