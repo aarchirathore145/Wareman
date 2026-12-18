@@ -19,6 +19,12 @@ export const router = createBrowserRouter([
         element: <AppLayout />,
         children: [
           { index: true, element: <WarehouseHome /> },
+          { path: 'catalog', lazy: async () => ({
+            Component: (await import('@/features/catalog/ProductCatalogPage')).ProductCatalogPage,
+          }) },
+          { path: 'stock', lazy: async () => ({
+            Component: (await import('@/features/catalog/StockSearchPage')).StockSearchPage,
+          }) },
           { path: 'shuttle', element: <ShuttlePage /> },
           {
             element: <RequireCapability capability="view_dashboard" />,

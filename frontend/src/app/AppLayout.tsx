@@ -37,7 +37,12 @@ export function AppLayout() {
   const mode = useWarehouseMode();
   const legacy = mode.data?.mode === 'legacy';
   const isLegacyPage = (path: string) => path === '/shuttle' || path === '/dashboard';
-  const items = NAV_ITEMS.filter((item) => (legacy || !isLegacyPage(item.to))
+  const isRevisedPage = (path: string) => path === '/catalog' || path === '/stock';
+  const pageAvailable = (path: string) => {
+    const route = path.replace(/\/+$/, '') || '/';
+    return legacy ? !isRevisedPage(route) : !isLegacyPage(route);
+  };
+  const items = NAV_ITEMS.filter((item) => pageAvailable(item.to)
     && (!item.capability || can(item.capability)));
   useShuttleAvailabilityNotifications(legacy && can('operate_stock'));
 
@@ -135,7 +140,7 @@ export function AppLayout() {
       <AppShell.Main>
         {mode.isPending && <FullPageLoader label="Loading warehouse…" />}
         {mode.isError && <QueryErrorAlert error={mode.error} onRetry={() => void mode.refetch()} />}
-        {mode.isSuccess && (!legacy && isLegacyPage(pathname) ? <Navigate to="/" replace /> : <Outlet />)}
+        {mode.isSuccess && (!pageAvailable(pathname) ? <Navigate to="/" replace /> : <Outlet />)}
       </AppShell.Main>
     </AppShell>
   );

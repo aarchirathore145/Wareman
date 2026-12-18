@@ -363,6 +363,13 @@ class Product(models.Model):
                 condition=Q(sku__regex=r"\S", category_code__regex=r"\S"),
                 name="product_identifiers_not_blank",
             ),
+            models.CheckConstraint(
+                condition=Q(display_name__regex=r"\S"), name="product_display_name_not_blank"
+            ),
+            models.CheckConstraint(
+                condition=Q(category_code__regex=r"^[A-Z0-9][A-Z0-9_-]{0,31}$"),
+                name="product_category_canonical",
+            ),
         ]
 
     def __str__(self) -> str:
@@ -400,11 +407,36 @@ class Receipt(models.Model):
         return self.reference
 
 
+class Shipment(models.Model):
+    reference = models.CharField(max_length=64, unique=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(reference__regex=r"\S"), name="shipment_reference_not_blank"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.reference
+
+
 class RevisedPalletState(models.TextChoices):
     DRAFT = "DRAFT", "Draft"
     VOID = "VOID", "Void"
     STAGED_IN = "STAGED_IN", "Inbound staging"
     STORED = "STORED", "In storage"
+    STAGED_OUT = "STAGED_OUT", "Outbound staging"
+    DISPATCHED = "DISPATCHED", "Dispatched"
+
+
+ON_HAND_PALLET_STATES = (
+    RevisedPalletState.STAGED_IN,
+    RevisedPalletState.STORED,
+    RevisedPalletState.STAGED_OUT,
+)
+SHIPMENT_PALLET_STATES = (RevisedPalletState.STAGED_OUT, RevisedPalletState.DISPATCHED)
 
 
 class RevisedPallet(models.Model):
@@ -418,6 +450,9 @@ class RevisedPallet(models.Model):
     display_description = models.TextField(blank=True, default="")
     handling_notes = models.TextField(blank=True, default="")
     receipt = models.ForeignKey(Receipt, on_delete=models.PROTECT, related_name="pallets")
+    shipment = models.ForeignKey(
+        Shipment, on_delete=models.PROTECT, related_name="pallets", null=True, blank=True
+    )
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
@@ -441,6 +476,13 @@ class RevisedPallet(models.Model):
                     )
                 ),
                 name="revised_pallet_category_matches_state",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(state__in=SHIPMENT_PALLET_STATES, shipment__isnull=False)
+                    | (~Q(state__in=SHIPMENT_PALLET_STATES) & Q(shipment__isnull=True))
+                ),
+                name="revised_pallet_shipment_matches_state",
             ),
         ]
         indexes = [models.Index(fields=["state"], name="revised_pallet_state_idx")]

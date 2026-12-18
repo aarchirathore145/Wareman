@@ -78,6 +78,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalog/products/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Authenticate first, then fence all handlers from the other warehouse mode. */
+        get: operations["v1_catalog_products_list"];
+        put?: never;
+        /** @description Authenticate first, then fence all handlers from the other warehouse mode. */
+        post: operations["v1_catalog_products_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/products/{product_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Authenticate first, then fence all handlers from the other warehouse mode. */
+        patch: operations["v1_catalog_products_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/catalog/stock/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Authenticate first, then fence all handlers from the other warehouse mode. */
+        get: operations["v1_catalog_stock_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/stock/pallet/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Authenticate first, then fence all handlers from the other warehouse mode. */
+        get: operations["v1_catalog_stock_pallet_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Authenticate first, then fence all handlers from the other warehouse mode. */
+        patch: operations["v1_catalog_stock_pallet_partial_update"];
+        trace?: never;
+    };
     "/api/v1/dashboard/occupancy-history/": {
         parameters: {
             query?: never;
@@ -455,7 +525,7 @@ export interface components {
             error: components["schemas"]["ErrorDetails"];
         };
         /** @enum {string} */
-        CapabilitiesEnum: "manage_users" | "manage_warehouse" | "operate_stock" | "view_dashboard";
+        CapabilitiesEnum: "manage_users" | "manage_warehouse" | "manage_catalog" | "operate_stock" | "view_dashboard";
         Capacity: {
             racks: number;
             occupied: number;
@@ -464,6 +534,25 @@ export interface components {
             usable: number;
             /** Format: double */
             utilization: number | null;
+        };
+        CatalogPalletDetail: {
+            code: string;
+            state: components["schemas"]["StateEnum"];
+            category_code: string | null;
+            display_description: string;
+            handling_notes: string;
+            receipt_reference: string;
+            shipment_reference: string | null;
+            location_code: string | null;
+            lines: components["schemas"]["StockLine"][];
+        };
+        CreateProductRequest: {
+            sku: string;
+            display_name: string;
+            category_code: string;
+            tracks_expiry: boolean;
+            /** @default true */
+            is_active: boolean;
         };
         /** @description The logged-in user, including the capabilities the UI gates on. */
         CurrentUser: {
@@ -600,6 +689,36 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["Pallet"][];
         };
+        PaginatedProductList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["Product"][];
+        };
+        PaginatedStockSearchResultList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["StockSearchResult"][];
+        };
         PaginatedUserList: {
             /** @example 123 */
             count: number;
@@ -666,6 +785,14 @@ export interface components {
             category_code: string;
             description: string;
         };
+        PatchedUpdatePalletMetadataRequest: {
+            display_description?: string;
+            handling_notes?: string;
+        };
+        PatchedUpdateProductRequest: {
+            display_name?: string;
+            is_active?: boolean;
+        };
         /** @description PATCH payload. Every field is optional; omitted fields are left unchanged. */
         PatchedUserUpdateRequest: {
             role?: components["schemas"]["RoleEnum"];
@@ -680,6 +807,14 @@ export interface components {
         PlacementPallet: {
             code: string;
             category_code: string;
+        };
+        Product: {
+            readonly id: number;
+            readonly sku: string;
+            readonly display_name: string;
+            readonly category_code: string;
+            readonly tracks_expiry: boolean;
+            readonly is_active: boolean;
         };
         ProductStock: {
             product_name: string;
@@ -723,6 +858,37 @@ export interface components {
          * @enum {string}
          */
         ShuttleStatusEnum: "idle" | "charging" | "maintenance" | "offline";
+        /**
+         * @description * `DRAFT` - Draft
+         *     * `VOID` - Void
+         *     * `STAGED_IN` - Inbound staging
+         *     * `STORED` - In storage
+         *     * `STAGED_OUT` - Outbound staging
+         *     * `DISPATCHED` - Dispatched
+         * @enum {string}
+         */
+        StateEnum: "DRAFT" | "VOID" | "STAGED_IN" | "STORED" | "STAGED_OUT" | "DISPATCHED";
+        StockLine: {
+            sku: string | null;
+            product_name: string | null;
+            lot_code: string | null;
+            /** Format: date */
+            expiry_date: string | null;
+            readonly units: string | null;
+            readonly on_hand_units: string | null;
+        };
+        StockSearchResult: {
+            sku: string | null;
+            product_name: string | null;
+            lot_code: string | null;
+            /** Format: date */
+            expiry_date: string | null;
+            readonly units: string | null;
+            readonly on_hand_units: string | null;
+            code: string;
+            state: components["schemas"]["StateEnum"];
+            location_code: string | null;
+        };
         /** @description Documentation-only: describes the login response for the OpenAPI schema. */
         TokenPairResponse: {
             access: string;
@@ -940,6 +1106,394 @@ export interface operations {
                 };
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    v1_catalog_products_list: {
+        parameters: {
+            query?: {
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedProductList"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    v1_catalog_products_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProductRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CreateProductRequest"];
+                "multipart/form-data": components["schemas"]["CreateProductRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    v1_catalog_products_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                product_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedUpdateProductRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedUpdateProductRequest"];
+                "multipart/form-data": components["schemas"]["PatchedUpdateProductRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    v1_catalog_stock_list: {
+        parameters: {
+            query: {
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedStockSearchResultList"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    v1_catalog_stock_pallet_retrieve: {
+        parameters: {
+            query: {
+                code: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogPalletDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    v1_catalog_stock_pallet_partial_update: {
+        parameters: {
+            query: {
+                code: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedUpdatePalletMetadataRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedUpdatePalletMetadataRequest"];
+                "multipart/form-data": components["schemas"]["PatchedUpdatePalletMetadataRequest"];
+            };
+        };
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

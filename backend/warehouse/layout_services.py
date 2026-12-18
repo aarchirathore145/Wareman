@@ -1,17 +1,14 @@
 """Authorized, audited maintenance and zone configuration commands."""
 
-import re
-
 from django.db import transaction
 from rest_framework import status
 
 from accounts.models import User
 from accounts.roles import Capability
 from core.exceptions import DomainError
+from warehouse.catalog_rules import CATEGORY_CODE
 from warehouse.mode import WarehouseMode, require_mode
 from warehouse.models import AuditLog, Location, LocationKind, Occupancy, Zone
-
-CATEGORY_CODE = re.compile(r"[A-Z0-9][A-Z0-9_-]{0,31}")
 
 
 class LayoutWriteDenied(DomainError):
