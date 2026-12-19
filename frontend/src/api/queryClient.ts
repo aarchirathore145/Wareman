@@ -13,7 +13,7 @@ export function createQueryClient(): QueryClient {
           failureCount < 2 && (!(error instanceof ApiError) || error.isRetryable),
       },
       mutations: {
-        // Stock operations are not idempotent: never retry them automatically.
+        // Do not retry writes by default. Dock retries reuse the original request key.
         retry: false,
       },
     },

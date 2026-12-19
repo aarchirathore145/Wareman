@@ -25,6 +25,9 @@ export const router = createBrowserRouter([
           { path: 'stock', lazy: async () => ({
             Component: (await import('@/features/catalog/StockSearchPage')).StockSearchPage,
           }) },
+          { path: 'dock', lazy: async () => ({
+            Component: (await import('@/features/dock/DockPage')).DockPage,
+          }) },
           { path: 'shuttle', element: <ShuttlePage /> },
           {
             element: <RequireCapability capability="view_dashboard" />,

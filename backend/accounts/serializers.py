@@ -157,6 +157,7 @@ class LogoutSerializer(serializers.Serializer):
 class ErrorDetailsSerializer(serializers.Serializer):
     code = serializers.CharField()
     message = serializers.CharField()
+    reference = serializers.UUIDField(required=False)
     fields = serializers.DictField(
         child=serializers.ListField(child=serializers.CharField()), required=False
     )

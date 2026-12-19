@@ -545,7 +545,7 @@ class AuditOutcome(models.TextChoices):
 
 
 class AuditLog(models.Model):
-    """Append-only business events. Only the account writers use it in Milestone 2."""
+    """Append-only business events."""
 
     actor = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="audit_events"
@@ -559,6 +559,7 @@ class AuditLog(models.Model):
     )
     reason_code = models.CharField(max_length=64, blank=True, default="")
     reason = models.TextField(blank=True, default="")
+    public_reference = models.UUIDField(null=True, blank=True, unique=True, editable=False)
     before = models.JSONField(null=True, blank=True)
     after = models.JSONField(null=True, blank=True)
 
@@ -580,3 +581,130 @@ class AuditLog(models.Model):
 
     def __str__(self) -> str:
         return f"{self.action} for {self.subject_type} {self.subject_id}"
+
+
+class OperationStatus(models.TextChoices):
+    READY = "ready", "Ready"
+    REJECTION_PENDING = "rejection_pending", "Rejection pending"
+    SUCCEEDED = "succeeded", "Succeeded"
+    REJECTED = "rejected", "Rejected"
+
+
+class OperationRequest(models.Model):
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    request_key = models.UUIDField()
+    command_type = models.CharField(max_length=64)
+    fingerprint = models.CharField(max_length=64)
+    status = models.CharField(
+        max_length=20, choices=OperationStatus.choices, default=OperationStatus.READY
+    )
+    claimed_at = models.DateTimeField(default=timezone.now)
+    finished_at = models.DateTimeField(null=True)
+    result_payload = models.JSONField(null=True)
+    pending_rejection = models.JSONField(null=True)
+    rejection_audit = models.OneToOneField(AuditLog, on_delete=models.PROTECT, null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["actor", "request_key"], name="operation_unique_actor_key"
+            ),
+            models.CheckConstraint(
+                name="operation_outcome_matches_status",
+                condition=(
+                    Q(
+                        status=OperationStatus.READY,
+                        finished_at__isnull=True,
+                        result_payload__isnull=True,
+                        pending_rejection__isnull=True,
+                        rejection_audit__isnull=True,
+                    )
+                    | Q(
+                        status=OperationStatus.REJECTION_PENDING,
+                        finished_at__isnull=True,
+                        result_payload__isnull=True,
+                        pending_rejection__isnull=False,
+                        rejection_audit__isnull=True,
+                    )
+                    | Q(
+                        status=OperationStatus.SUCCEEDED,
+                        finished_at__isnull=False,
+                        result_payload__isnull=False,
+                        pending_rejection__isnull=True,
+                        rejection_audit__isnull=True,
+                    )
+                    | Q(
+                        status=OperationStatus.REJECTED,
+                        finished_at__isnull=False,
+                        result_payload__isnull=False,
+                        pending_rejection__isnull=True,
+                        rejection_audit__isnull=False,
+                    )
+                ),
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.command_type} request {self.pk} ({self.status})"
+
+
+class RevisedMovementAction(models.TextChoices):
+    RECEIVE = "receive", "Receive"
+
+
+class RevisedMovement(models.Model):
+    pallet = models.ForeignKey(RevisedPallet, on_delete=models.PROTECT)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    occurred_at = models.DateTimeField(default=timezone.now)
+    action = models.CharField(max_length=16, choices=RevisedMovementAction.choices)
+    source = models.ForeignKey(Location, on_delete=models.PROTECT, null=True, related_name="+")
+    destination = models.ForeignKey(Location, on_delete=models.PROTECT, null=True, related_name="+")
+    receipt = models.ForeignKey(Receipt, on_delete=models.PROTECT, null=True)
+    shipment = models.ForeignKey(Shipment, on_delete=models.PROTECT, null=True)
+    operation_request = models.OneToOneField(OperationRequest, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(
+                    action=RevisedMovementAction.RECEIVE,
+                    source__isnull=True,
+                    destination__isnull=False,
+                    receipt__isnull=False,
+                    shipment__isnull=True,
+                ),
+                name="revised_movement_action_shape",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["pallet", "occurred_at", "id"], name="revised_move_pallet_time_idx"
+            ),
+            models.Index(fields=["occurred_at", "id"], name="revised_move_time_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.action} for pallet {self.pallet_id}"
+
+
+class StockLedgerEntry(models.Model):
+    pallet = models.ForeignKey(RevisedPallet, on_delete=models.PROTECT)
+    lot = models.ForeignKey(Lot, on_delete=models.PROTECT)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    posted_at = models.DateTimeField(default=timezone.now)
+    units_delta = models.BigIntegerField()
+    movement = models.ForeignKey(RevisedMovement, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=~Q(units_delta=0), name="stock_ledger_delta_nonzero"),
+            models.UniqueConstraint(fields=["movement", "lot"], name="stock_ledger_movement_lot"),
+        ]
+        indexes = [
+            models.Index(
+                fields=["pallet", "lot", "posted_at", "id"], name="stock_ledger_balance_idx"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Posting {self.pk} for pallet {self.pallet_id}, lot {self.lot_id}"

@@ -182,6 +182,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dock/draft-lines/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Authenticate first, then fence all handlers from the other warehouse mode. */
+        post: operations["v1_dock_draft_lines_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dock/drafts/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Authenticate first, then fence all handlers from the other warehouse mode. */
+        post: operations["v1_dock_drafts_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dock/queues/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Authenticate first, then fence all handlers from the other warehouse mode. */
+        get: operations["v1_dock_queues_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dock/receive/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Authenticate first, then fence all handlers from the other warehouse mode. */
+        post: operations["v1_dock_receive_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dock/void/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Authenticate first, then fence all handlers from the other warehouse mode. */
+        post: operations["v1_dock_void_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/locations/": {
         parameters: {
             query?: never;
@@ -577,9 +662,23 @@ export interface components {
             as_of: string;
             is_today: boolean;
         };
+        EditDraftLineRequest: {
+            /** Format: uuid */
+            request_key: string;
+            code: string;
+            expected_revision: string;
+            sku: string;
+            lot_code: string;
+            units: string;
+            /** Format: date */
+            expiry_date?: string | null;
+            line_id?: string;
+        };
         ErrorDetails: {
             code: string;
             message: string;
+            /** Format: uuid */
+            reference?: string;
             fields?: {
                 [key: string]: string[];
             };
@@ -821,6 +920,39 @@ export interface components {
             pallets: number;
             units: number;
         };
+        QueueLine: {
+            sku: string | null;
+            product_name: string | null;
+            lot_code: string | null;
+            /** Format: date */
+            expiry_date: string | null;
+            readonly units: string | null;
+            readonly on_hand_units: string | null;
+            line_id: string;
+        };
+        QueuePallet: {
+            code: string;
+            state: components["schemas"]["StateEnum"];
+            revision: string;
+            category_code: string | null;
+            receipt_reference: string;
+            shipment_reference: string | null;
+            lines: components["schemas"]["QueueLine"][];
+        };
+        ReceiveRequest: {
+            /** Format: uuid */
+            request_key: string;
+            code: string;
+            expected_revision: string;
+            receipt_reference: string;
+        };
+        RegisterDraftRequest: {
+            /** Format: uuid */
+            request_key: string;
+            code: string;
+            category_code: string;
+            receipt_reference: string;
+        };
         /**
          * @description * `admin` - Admin
          *     * `auditor` - Auditor
@@ -877,6 +1009,13 @@ export interface components {
             readonly units: string | null;
             readonly on_hand_units: string | null;
         };
+        StockResult: {
+            /** Format: uuid */
+            reference: string;
+            code: string;
+            state: components["schemas"]["StateEnum"];
+            revision: string;
+        };
         StockSearchResult: {
             sku: string | null;
             product_name: string | null;
@@ -926,6 +1065,13 @@ export interface components {
             role: components["schemas"]["RoleEnum"];
             first_name?: string;
             last_name?: string;
+        };
+        VoidDraftRequest: {
+            /** Format: uuid */
+            request_key: string;
+            code: string;
+            expected_revision: string;
+            reason: string;
         };
         WarehouseMode: {
             mode: components["schemas"]["ModeEnum"];
@@ -1540,6 +1686,332 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WarehouseSummary"];
+                };
+            };
+        };
+    };
+    v1_dock_draft_lines_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditDraftLineRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["EditDraftLineRequest"];
+                "multipart/form-data": components["schemas"]["EditDraftLineRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    v1_dock_drafts_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterDraftRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["RegisterDraftRequest"];
+                "multipart/form-data": components["schemas"]["RegisterDraftRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    v1_dock_queues_list: {
+        parameters: {
+            query: {
+                /**
+                 * @description * `draft` - draft
+                 *     * `inbound` - inbound
+                 *     * `outbound` - outbound
+                 */
+                queue: "draft" | "inbound" | "outbound";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueuePallet"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    v1_dock_receive_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceiveRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReceiveRequest"];
+                "multipart/form-data": components["schemas"]["ReceiveRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    v1_dock_void_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoidDraftRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["VoidDraftRequest"];
+                "multipart/form-data": components["schemas"]["VoidDraftRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };

@@ -5,6 +5,7 @@ const errorEnvelopeSchema = z.object({
   error: z.object({
     code: z.string(),
     message: z.string(),
+    reference: z.string().uuid().optional(),
     fields: z.record(z.string(), z.array(z.string())).optional(),
   }),
 });
@@ -25,6 +26,7 @@ export class ApiError extends Error {
     readonly code: string,
     message: string,
     readonly fields: Readonly<Record<string, string[]>> = {},
+    readonly reference?: string,
   ) {
     super(message);
   }
@@ -50,8 +52,8 @@ export class ApiError extends Error {
     const body: unknown = await response.json().catch(() => null);
     const parsed = errorEnvelopeSchema.safeParse(body);
     if (parsed.success) {
-      const { code, message, fields } = parsed.data.error;
-      return new ApiError(response.status, code, message, fields);
+      const { code, message, fields, reference } = parsed.data.error;
+      return new ApiError(response.status, code, message, fields, reference);
     }
     const message =
       FALLBACK_MESSAGES[response.status] ??

@@ -78,3 +78,46 @@ def pallet_contents(code: str) -> dict:
             if row["lot_code"] is not None
         ],
     }
+
+
+def dock_queue(state: RevisedPalletState) -> list[dict]:
+    """Project queue membership, references and itemization in one statement."""
+    rows = (
+        _pallet_rows()
+        .filter(state=state)
+        .annotate(
+            receipt_reference=F("receipt__reference"),
+            shipment_reference=F("shipment__reference"),
+            line_id=F("lines__pk"),
+        )
+        .values(
+            "code",
+            "state",
+            "revision",
+            "category_code",
+            "receipt_reference",
+            "shipment_reference",
+            "line_id",
+            *LINE_FIELDS,
+        )
+    )
+    pallets = {}
+    for row in rows:
+        code = row["code"]
+        if code not in pallets:
+            pallets[code] = {
+                field: row[field]
+                for field in (
+                    "code",
+                    "state",
+                    "revision",
+                    "category_code",
+                    "receipt_reference",
+                    "shipment_reference",
+                )
+            } | {"lines": []}
+        if row["line_id"] is not None:
+            pallets[code]["lines"].append(
+                {field: row[field] for field in LINE_FIELDS} | {"line_id": row["line_id"]}
+            )
+    return list(pallets.values())
