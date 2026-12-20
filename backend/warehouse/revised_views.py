@@ -29,6 +29,7 @@ class PalletSummarySerializer(serializers.Serializer):
     code = serializers.CharField()
     category_code = serializers.CharField()
     description = serializers.CharField()
+    revision = serializers.CharField()
 
 
 class ZoneSummarySerializer(serializers.Serializer):
@@ -70,6 +71,7 @@ class WarehouseMapQuerySerializer(serializers.Serializer):
 class PlacementPalletSerializer(serializers.Serializer):
     code = serializers.CharField()
     category_code = serializers.CharField()
+    revision = serializers.CharField()
 
 
 class MaintenanceReasonSerializer(serializers.Serializer):

@@ -650,6 +650,11 @@ class OperationRequest(models.Model):
 
 class RevisedMovementAction(models.TextChoices):
     RECEIVE = "receive", "Receive"
+    LOAD = "load", "Load"
+    TRANSFER = "transfer", "Transfer"
+    UNLOAD = "unload", "Unload"
+    RETURN = "return", "Return to rack"
+    DISPATCH = "dispatch", "Dispatch"
 
 
 class RevisedMovement(models.Model):
@@ -666,14 +671,50 @@ class RevisedMovement(models.Model):
     class Meta:
         constraints = [
             models.CheckConstraint(
-                condition=Q(
-                    action=RevisedMovementAction.RECEIVE,
-                    source__isnull=True,
-                    destination__isnull=False,
-                    receipt__isnull=False,
-                    shipment__isnull=True,
+                condition=(
+                    Q(
+                        action=RevisedMovementAction.RECEIVE,
+                        source__isnull=True,
+                        destination__isnull=False,
+                        receipt__isnull=False,
+                        shipment__isnull=True,
+                    )
+                    | Q(
+                        action=RevisedMovementAction.LOAD,
+                        source__isnull=False,
+                        destination__isnull=False,
+                        receipt__isnull=False,
+                        shipment__isnull=True,
+                    )
+                    | Q(
+                        action=RevisedMovementAction.TRANSFER,
+                        source__isnull=False,
+                        destination__isnull=False,
+                        receipt__isnull=True,
+                        shipment__isnull=True,
+                    )
+                    | Q(
+                        action__in=(RevisedMovementAction.UNLOAD, RevisedMovementAction.RETURN),
+                        source__isnull=False,
+                        destination__isnull=False,
+                        receipt__isnull=True,
+                        shipment__isnull=False,
+                    )
+                    | Q(
+                        action=RevisedMovementAction.DISPATCH,
+                        source__isnull=False,
+                        destination__isnull=True,
+                        receipt__isnull=True,
+                        shipment__isnull=False,
+                    )
                 ),
                 name="revised_movement_action_shape",
+            ),
+            models.CheckConstraint(
+                condition=Q(source__isnull=True)
+                | Q(destination__isnull=True)
+                | ~Q(source=models.F("destination")),
+                name="revised_movement_distinct_endpoints",
             ),
         ]
         indexes = [

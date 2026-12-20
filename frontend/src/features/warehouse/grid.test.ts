@@ -53,7 +53,7 @@ describe('grid helpers', () => {
     expect(cellAccessibleName(blocked)).toBe('C1, blocked');
     expect(cellAccessibleName({
       ...blocked, status: 'OCCUPIED',
-      pallet: { code: 'REV-1', category_code: 'DEMO_GENERAL', description: '' },
+      pallet: { code: 'REV-1', category_code: 'DEMO_GENERAL', revision: '0', description: '' },
     })).toBe('C1, occupied by pallet REV-1');
   });
 

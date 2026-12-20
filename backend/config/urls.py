@@ -10,6 +10,7 @@ api_v1 = [
     path("warehouse/", include("warehouse.revised_views")),
     path("catalog/", include("warehouse.catalog_views")),
     path("dock/", include("warehouse.receiving_views")),
+    path("stock/", include("warehouse.placement_views")),
     path("", include("warehouse.urls")),
 ]
 

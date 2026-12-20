@@ -1,13 +1,13 @@
 import { Button, Group, Stack, TextInput, Textarea } from '@mantine/core';
 import { useState, type FormEvent } from 'react';
 
-import type { DockCommand, QueuePallet } from './api';
+import type { SubmitStockCommand } from '@/features/stockOperations/api';
 
-export type SubmitDockCommand = (command: DockCommand) => Promise<boolean>;
+import type { QueuePallet } from './api';
 
 interface SubmissionProps {
   disabled: boolean;
-  submit: SubmitDockCommand;
+  submit: SubmitStockCommand;
 }
 
 function formText(data: FormData, field: string): string {

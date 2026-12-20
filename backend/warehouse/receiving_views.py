@@ -16,13 +16,12 @@ from warehouse.mode import WarehouseMode
 from warehouse.mode_views import WarehouseModeView
 from warehouse.models import RevisedPalletState
 from warehouse.receiving import (
-    BIGINT_MAX,
     EditDraftLine,
     ReceiveOperation,
     RegisterDraft,
     VoidDraft,
 )
-from warehouse.stock_operations import execute_stock_operation
+from warehouse.stock_operations import BIGINT_MAX, execute_stock_operation
 
 ERRORS = {code: ApiErrorSerializer for code in (400, 401, 403, 404, 409)}
 QUEUES = {
@@ -58,13 +57,13 @@ class RegisterDraftSerializer(StrictCatalogWrite):
     receipt_reference = serializers.CharField(max_length=64)
 
 
-class DraftCommandSerializer(StrictCatalogWrite):
+class PalletCommandSerializer(StrictCatalogWrite):
     request_key = serializers.UUIDField()
     code = serializers.CharField(max_length=32)
     expected_revision = BigIntegerText()
 
 
-class EditDraftLineSerializer(DraftCommandSerializer):
+class EditDraftLineSerializer(PalletCommandSerializer):
     sku = serializers.CharField(max_length=64)
     lot_code = serializers.CharField(max_length=64)
     units = BigIntegerText(minimum=1)
@@ -72,11 +71,11 @@ class EditDraftLineSerializer(DraftCommandSerializer):
     line_id = BigIntegerText(minimum=1, required=False)
 
 
-class ReceiveSerializer(DraftCommandSerializer):
+class ReceiveSerializer(PalletCommandSerializer):
     receipt_reference = serializers.CharField(max_length=64)
 
 
-class VoidDraftSerializer(DraftCommandSerializer):
+class VoidDraftSerializer(PalletCommandSerializer):
     reason = serializers.CharField(max_length=500)
 
 

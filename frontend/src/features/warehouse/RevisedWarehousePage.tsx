@@ -10,6 +10,9 @@ import { PageHeader } from '@/components/PageHeader';
 import { Panel } from '@/components/Panel';
 import { QueryErrorAlert } from '@/components/QueryErrorAlert';
 import { LIVE_POLL_INTERVAL_MS } from '@/config';
+import { StoredPalletActions } from '@/features/stockOperations/PlacementForms';
+import { StockFeedback } from '@/features/stockOperations/StockFeedback';
+import { useStockSubmission } from '@/features/stockOperations/api';
 
 import { MapLegend } from './components/MapLegend';
 import { RevisedLocationDetails } from './components/RevisedLocationDetails';
@@ -36,6 +39,10 @@ export function RevisedWarehousePage() {
   const selected = selectedCode ? cells.get(selectedCode) : undefined;
   const eligible = selectedPallet && filtered.isSuccess ? filtered.data.eligible_racks : null;
   const capacity = snapshot?.capacity;
+  const inbound = choices.data?.find((choice) => choice.code === selectedPallet);
+  const submission = useStockSubmission((command) => {
+    if (command.path === 'load') setPallet(null);
+  });
 
   function select(code: string | null) {
     setParams((current) => {
@@ -45,7 +52,23 @@ export function RevisedWarehousePage() {
     });
   }
   const details = selected
-    ? <RevisedLocationDetails key={selected.code} cell={selected} canManage={canManage} />
+    ? (
+      <Stack gap="sm" key={selected.code}>
+        <RevisedLocationDetails cell={selected} canManage={canManage} />
+        {canFilter && selected.pallet && (
+          <StoredPalletActions key={selected.pallet.code} code={selected.pallet.code} revision={selected.pallet.revision}
+            source={selected.code} disabled={submission.disabled} submit={submission.submit} />
+        )}
+        {inbound && eligible?.includes(selected.code) && (
+          <Button disabled={submission.disabled} onClick={() => void submission.submit({
+            path: 'load',
+            data: { code: inbound.code, expected_revision: inbound.revision, destination: selected.code },
+          })}>
+            Load {inbound.code} into {selected.code}
+          </Button>
+        )}
+      </Stack>
+    )
     : <Text c="dimmed">Select a location to inspect it.</Text>;
 
   return (
@@ -54,6 +77,7 @@ export function RevisedWarehousePage() {
         title="Warehouse map"
         description={<LiveIndicator updatedAt={map.dataUpdatedAt} isError={map.isError} intervalMs={LIVE_POLL_INTERVAL_MS} />}
       />
+      <StockFeedback submission={submission} />
       {canFilter && (
         <Stack gap="xs" mb="md">
           <Select

@@ -125,6 +125,7 @@ def test_location_read_for_each_role(revised, role, make_user, client_for):
         "code": "PALLET-B1",
         "category_code": "DEMO_GENERAL",
         "description": "",
+        "revision": "0",
     }
     blocked = client.get(f"{LAYOUT}location/B2/").json()
     assert blocked["pallet"] is None and blocked["maintenance_reason"] == "Inspection"
@@ -143,7 +144,7 @@ def test_selected_pallet_uses_capacity_category_and_availability(revised, techni
     south.save(update_fields=["occupied_slot_cap"])
     api = client_for(technician)
     assert api.get(f"{LAYOUT}placement-pallets/").json() == [
-        {"code": "SELECTED", "category_code": "DEMO_GENERAL"}
+        {"code": "SELECTED", "category_code": "DEMO_GENERAL", "revision": "0"}
     ]
     data = api.get(MAP, {"pallet": "SELECTED"}).json()
     assert set(data["eligible_racks"]) == {"C1", "E1", "A2", "B2", "C2", "D2", "E2"}

@@ -44,6 +44,7 @@ class PalletSummary:
     code: str
     category_code: str
     description: str
+    revision: int
 
 
 @dataclass(frozen=True)
@@ -129,6 +130,7 @@ def _snapshot_rows(selected_code: str | None) -> list[Location]:
             pallet_category=F("active_placement__pallet__category_code"),
             pallet_description=F("active_placement__pallet__display_description"),
             pallet_state=F("active_placement__pallet__state"),
+            pallet_revision=F("active_placement__pallet__revision"),
         )
         .order_by("row", "column")
     )
@@ -196,7 +198,12 @@ def warehouse_snapshot(actor: User, *, selected_code: str | None = None) -> Ware
             row.kind,
             state,
             zones.get(row.zone_id),
-            PalletSummary(row.active_pallet_code, row.pallet_category, row.pallet_description)
+            PalletSummary(
+                row.active_pallet_code,
+                row.pallet_category,
+                row.pallet_description,
+                row.pallet_revision,
+            )
             if state == CellStatus.OCCUPIED
             else None,
             row.maintenance_reason,

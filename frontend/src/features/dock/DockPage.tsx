@@ -1,7 +1,6 @@
-import { Alert, Button, Group, List, Paper, Stack, Table, Tabs, Text } from '@mantine/core';
-import { useRef, useState } from 'react';
+import { Button, Paper, Stack, Table, Tabs, Text } from '@mantine/core';
+import { useState } from 'react';
 
-import { ApiError, errorMessage } from '@/api/errors';
 import { useAuth } from '@/auth/context';
 import { FullPageLoader } from '@/components/FullPageLoader';
 import { PageHeader } from '@/components/PageHeader';
@@ -9,11 +8,15 @@ import { Panel } from '@/components/Panel';
 import { QueryErrorAlert } from '@/components/QueryErrorAlert';
 import { STATE_LABEL } from '@/features/catalog/lifecycle';
 
-import { DraftActions, RegisterDraftForm, type SubmitDockCommand } from './DraftForms';
-import { useDockCommand, useDockQueue, type DockSubmission, type Queue, type QueuePallet } from './api';
+import { OutboundPalletActions } from '@/features/stockOperations/PlacementForms';
+import { StockFeedback } from '@/features/stockOperations/StockFeedback';
+import { useStockSubmission, type SubmitStockCommand } from '@/features/stockOperations/api';
 
-function QueueCard({ pallet, editable, disabled, submit }: {
-  pallet: QueuePallet; editable: boolean; disabled: boolean; submit: SubmitDockCommand;
+import { DraftActions, RegisterDraftForm } from './DraftForms';
+import { useDockQueue, type Queue, type QueuePallet } from './api';
+
+function QueueCard({ pallet, editable, outbound, disabled, submit }: {
+  pallet: QueuePallet; editable: boolean; outbound: boolean; disabled: boolean; submit: SubmitStockCommand;
 }) {
   const [line, setLine] = useState<QueuePallet['lines'][number] | null>(null);
   return (
@@ -44,6 +47,9 @@ function QueueCard({ pallet, editable, disabled, submit }: {
           </Table.ScrollContainer>
         ) : <Text c="dimmed">No item lines.</Text>}
         {editable && <DraftActions pallet={pallet} editLine={line} stopEditing={() => setLine(null)} disabled={disabled} submit={submit} />}
+        {outbound && pallet.shipment_reference && (
+          <OutboundPalletActions code={pallet.code} revision={pallet.revision} shipment={pallet.shipment_reference} disabled={disabled} submit={submit} />
+        )}
       </Stack>
     </Paper>
   );
@@ -55,49 +61,14 @@ export function DockPage() {
   const [queue, setQueue] = useState<Queue>(operator ? 'draft' : 'inbound');
   const activeQueue = queue === 'draft' && !operator ? 'inbound' : queue;
   const results = useDockQueue(activeQueue);
-  const mutation = useDockCommand();
-  const running = useRef(false);
-  const [retry, setRetry] = useState<DockSubmission | null>(null);
-  const disabled = mutation.isPending || retry !== null;
-
-  async function send(submission: DockSubmission) {
-    if (running.current) return false;
-    running.current = true;
-    try {
-      await mutation.mutateAsync(submission);
-      setRetry(null);
-      return true;
-    } catch (error) {
-      setRetry(error instanceof ApiError && error.isRetryable ? submission : null);
-      return false;
-    } finally {
-      running.current = false;
-    }
-  }
-
-  const submit: SubmitDockCommand = (command) => send({ ...command, requestKey: crypto.randomUUID() });
-  const apiError = mutation.error instanceof ApiError ? mutation.error : null;
-  const fieldErrors = Object.entries(apiError?.fields ?? {});
+  const submission = useStockSubmission();
+  const { disabled, submit } = submission;
 
   return (
     <>
       <PageHeader title="Dock queues" />
       <Stack gap="md">
-        {mutation.data && <Alert color="green" role="status">Operation reference: {mutation.data.reference}</Alert>}
-        {mutation.isError && <Alert color="red" role="alert">
-          <Stack gap="xs">
-            <Text>{fieldErrors.length ? 'Check the values below.' : errorMessage(mutation.error)}</Text>
-            {fieldErrors.length > 0 && (
-              <List size="sm">
-                {fieldErrors.map(([field, messages]) => (
-                  <List.Item key={field}>{field.replaceAll('_', ' ')}: {messages.join(' ')}</List.Item>
-                ))}
-              </List>
-            )}
-            {apiError?.reference && <Text>Rejection reference: {apiError.reference}</Text>}
-            {retry && <Group><Button onClick={() => void send(retry)} loading={mutation.isPending}>Retry submission</Button></Group>}
-          </Stack>
-        </Alert>}
+        <StockFeedback submission={submission} />
         <Tabs value={activeQueue} onChange={(value) => { if (value) setQueue(value as Queue); }}>
           <Tabs.List>
             {operator && <Tabs.Tab value="draft">Drafts</Tabs.Tab>}
@@ -113,7 +84,7 @@ export function DockPage() {
               {results.isError && <QueryErrorAlert error={results.error} onRetry={() => void results.refetch()} />}
               {results.data?.length === 0 && <Text c="dimmed">This queue is empty.</Text>}
               {results.data?.map((pallet) => (
-                <QueueCard key={pallet.code} pallet={pallet} editable={activeQueue === 'draft' && operator} disabled={disabled} submit={submit} />
+                <QueueCard key={pallet.code} pallet={pallet} editable={activeQueue === 'draft' && operator} outbound={activeQueue === 'outbound' && operator} disabled={disabled} submit={submit} />
               ))}
             </Stack>
           </Tabs.Panel>

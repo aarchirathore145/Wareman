@@ -27,15 +27,14 @@ from warehouse.models import (
     RevisedPallet,
     RevisedPalletState,
 )
-from warehouse.stock_operations import MovementPosting, StockEffects, StockRejected, Violation
-
-BIGINT_MAX = (1 << 63) - 1
-
-
-def _bounded_integer(value: int, label: str, minimum: int) -> int:
-    if type(value) is not int or not minimum <= value <= BIGINT_MAX:
-        raise InvalidCatalogValue(f"Enter a valid {label}.")
-    return value
+from warehouse.stock_operations import (
+    MovementPosting,
+    PalletCommand,
+    StockEffects,
+    StockRejected,
+    Violation,
+    bounded_integer,
+)
 
 
 @dataclass(frozen=True)
@@ -126,14 +125,7 @@ def _current_draft(state: LockedDraft) -> Violation | None:
 
 
 @dataclass(frozen=True)
-class DraftCommand:
-    code: str
-    expected_revision: int
-
-    def __post_init__(self):
-        object.__setattr__(self, "code", text_value(self.code, "pallet code", max_length=32))
-        _bounded_integer(self.expected_revision, "pallet revision", 0)
-
+class DraftCommand(PalletCommand):
     def lock(self) -> LockedDraft:
         pallet = RevisedPallet.objects.select_for_update().filter(code=self.code).first()
         return LockedDraft(pallet, self.expected_revision)
@@ -187,9 +179,9 @@ class EditDraftLine(DraftCommand):
         super().__post_init__()
         for field in ("sku", "lot_code"):
             object.__setattr__(self, field, text_value(getattr(self, field), field, max_length=64))
-        _bounded_integer(self.units, "receipt quantity", 1)
+        bounded_integer(self.units, "receipt quantity", 1)
         if self.line_id is not None:
-            _bounded_integer(self.line_id, "draft line identifier", 1)
+            bounded_integer(self.line_id, "draft line identifier", 1)
         if self.expiry_date is not None and type(self.expiry_date) is not date:
             raise InvalidCatalogValue("Enter a valid expiry date.")
 

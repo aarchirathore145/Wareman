@@ -16,6 +16,7 @@ from accounts.models import User
 from accounts.roles import Capability
 from accounts.sessions import session_is_live
 from core.exceptions import DomainError
+from warehouse.catalog_rules import InvalidCatalogValue, text_value
 from warehouse.mode import WarehouseMode, require_mode
 from warehouse.models import (
     AuditLog,
@@ -26,6 +27,24 @@ from warehouse.models import (
     RevisedPallet,
     StockLedgerEntry,
 )
+
+BIGINT_MAX = (1 << 63) - 1
+
+
+def bounded_integer(value: int, label: str, minimum: int) -> int:
+    if type(value) is not int or not minimum <= value <= BIGINT_MAX:
+        raise InvalidCatalogValue(f"Enter a valid {label}.")
+    return value
+
+
+@dataclass(frozen=True)
+class PalletCommand:
+    code: str
+    expected_revision: int
+
+    def __post_init__(self):
+        object.__setattr__(self, "code", text_value(self.code, "pallet code", max_length=32))
+        bounded_integer(self.expected_revision, "pallet revision", 0)
 
 
 @dataclass(frozen=True)
