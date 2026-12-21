@@ -34,6 +34,10 @@ test.describe('Technician receiving', () => {
     await draft.getByLabel('Quantity').fill('19');
     await draft.getByRole('button', { name: 'Save line' }).click();
     await expect(draft.getByRole('cell', { name: '19', exact: true })).toBeVisible();
+    await draft.getByRole('button', { name: 'Confirm receipt' }).click();
+    await expect(rejection).toContainText('The pallet changed.');
+    await draft.getByRole('button', { name: 'Receive pallet' }).click();
+    await draft.getByRole('button', { name: 'Receive pallet' }).click();
 
     const attempts: string[] = [];
     const references: string[] = [];

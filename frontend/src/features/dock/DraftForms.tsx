@@ -38,23 +38,22 @@ export function RegisterDraftForm({ disabled, submit }: SubmissionProps) {
 
 interface DraftActionsProps extends SubmissionProps {
   pallet: QueuePallet;
-  editLine: QueuePallet['lines'][number] | null;
+  editLine: { item: QueuePallet['lines'][number]; revision: string } | null;
   stopEditing: () => void;
 }
 
 export function DraftActions({ pallet, editLine, stopEditing, disabled, submit }: DraftActionsProps) {
-  const [showVoid, setShowVoid] = useState(false);
-  const [showReceive, setShowReceive] = useState(false);
-  const draft = { code: pallet.code, expected_revision: pallet.revision };
+  const [voidRevision, setVoidRevision] = useState<string | null>(null);
+  const [receiveRevision, setReceiveRevision] = useState<string | null>(null);
 
   async function saveLine(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
     if (await submit({ path: 'draft-lines', data: {
-      ...draft, sku: formText(data, 'sku'), lot_code: formText(data, 'lot'),
+      code: pallet.code, expected_revision: editLine?.revision ?? pallet.revision, sku: formText(data, 'sku'), lot_code: formText(data, 'lot'),
       units: formText(data, 'units'), expiry_date: formText(data, 'expiry') || null,
-      line_id: editLine?.line_id,
+      line_id: editLine?.item.line_id,
     } })) {
       form.reset();
       stopEditing();
@@ -63,28 +62,30 @@ export function DraftActions({ pallet, editLine, stopEditing, disabled, submit }
 
   async function confirmReceipt(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (receiveRevision === null) return;
     const data = new FormData(event.currentTarget);
     if (await submit({
-      path: 'receive', data: { ...draft, receipt_reference: formText(data, 'reference') },
-    })) setShowReceive(false);
+      path: 'receive', data: { code: pallet.code, expected_revision: receiveRevision, receipt_reference: formText(data, 'reference') },
+    })) setReceiveRevision(null);
   }
 
   async function voidDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (voidRevision === null) return;
     const data = new FormData(event.currentTarget);
-    if (await submit({ path: 'void', data: { ...draft, reason: formText(data, 'reason') } })) {
-      setShowVoid(false);
+    if (await submit({ path: 'void', data: { code: pallet.code, expected_revision: voidRevision, reason: formText(data, 'reason') } })) {
+      setVoidRevision(null);
     }
   }
 
   return (
     <Stack gap="md">
-      <form key={editLine?.line_id ?? 'new'} onSubmit={(event) => void saveLine(event)}>
+      <form key={editLine?.item.line_id ?? 'new'} onSubmit={(event) => void saveLine(event)}>
         <Stack gap="xs">
-          <TextInput name="sku" label="SKU" defaultValue={editLine?.sku ?? ''} maxLength={64} required disabled={disabled} />
-          <TextInput name="lot" label="Lot code" defaultValue={editLine?.lot_code ?? ''} maxLength={64} required disabled={disabled} />
-          <TextInput name="units" label="Quantity" defaultValue={editLine?.units ?? ''} inputMode="numeric" pattern="[0-9]+" maxLength={19} required disabled={disabled} />
-          <TextInput name="expiry" label="Expiry date" type="date" defaultValue={editLine?.expiry_date ?? ''} disabled={disabled} />
+          <TextInput name="sku" label="SKU" defaultValue={editLine?.item.sku ?? ''} maxLength={64} required disabled={disabled} />
+          <TextInput name="lot" label="Lot code" defaultValue={editLine?.item.lot_code ?? ''} maxLength={64} required disabled={disabled} />
+          <TextInput name="units" label="Quantity" defaultValue={editLine?.item.units ?? ''} inputMode="numeric" pattern="[0-9]+" maxLength={19} required disabled={disabled} />
+          <TextInput name="expiry" label="Expiry date" type="date" defaultValue={editLine?.item.expiry_date ?? ''} disabled={disabled} />
           <Group gap="xs">
             <Button type="submit" disabled={disabled}>{editLine ? 'Save line' : 'Add line'}</Button>
             {editLine && <Button variant="default" disabled={disabled} onClick={stopEditing}>Cancel edit</Button>}
@@ -92,14 +93,14 @@ export function DraftActions({ pallet, editLine, stopEditing, disabled, submit }
         </Stack>
       </form>
       <Group gap="xs">
-        <Button variant="light" disabled={disabled} onClick={() => { setShowReceive(!showReceive); setShowVoid(false); }}>
+        <Button variant="light" disabled={disabled} onClick={() => { setReceiveRevision(receiveRevision === null ? pallet.revision : null); setVoidRevision(null); }}>
           Receive pallet
         </Button>
-        <Button variant="subtle" color="red" disabled={disabled} onClick={() => { setShowVoid(!showVoid); setShowReceive(false); }}>
+        <Button variant="subtle" color="red" disabled={disabled} onClick={() => { setVoidRevision(voidRevision === null ? pallet.revision : null); setReceiveRevision(null); }}>
           Void draft
         </Button>
       </Group>
-      {showReceive && (
+      {receiveRevision !== null && (
         <form onSubmit={(event) => void confirmReceipt(event)}>
           <Group align="end">
             <TextInput name="reference" label="Confirm inbound reference" defaultValue={pallet.receipt_reference} maxLength={64} required disabled={disabled} />
@@ -107,7 +108,7 @@ export function DraftActions({ pallet, editLine, stopEditing, disabled, submit }
           </Group>
         </form>
       )}
-      {showVoid && (
+      {voidRevision !== null && (
         <form onSubmit={(event) => void voidDraft(event)}>
           <Group align="end">
             <Textarea name="reason" label="Void reason" maxLength={500} required disabled={disabled} />

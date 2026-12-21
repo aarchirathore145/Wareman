@@ -18,7 +18,7 @@ import { useDockQueue, type Queue, type QueuePallet } from './api';
 function QueueCard({ pallet, editable, outbound, disabled, submit }: {
   pallet: QueuePallet; editable: boolean; outbound: boolean; disabled: boolean; submit: SubmitStockCommand;
 }) {
-  const [line, setLine] = useState<QueuePallet['lines'][number] | null>(null);
+  const [line, setLine] = useState<{ item: QueuePallet['lines'][number]; revision: string } | null>(null);
   return (
     <Paper component="article" aria-label={pallet.code} withBorder p="sm">
       <Stack gap="xs">
@@ -39,7 +39,7 @@ function QueueCard({ pallet, editable, outbound, disabled, submit }: {
                   <Table.Tr key={item.line_id}>
                     <Table.Td>{item.sku}</Table.Td><Table.Td>{item.lot_code}</Table.Td>
                     <Table.Td>{item.units}</Table.Td><Table.Td>{item.expiry_date ?? '—'}</Table.Td>
-                    {editable && <Table.Td><Button variant="subtle" size="xs" disabled={disabled} onClick={() => setLine(item)} aria-label={`Edit lot ${item.lot_code}`}>Edit</Button></Table.Td>}
+                    {editable && <Table.Td><Button variant="subtle" size="xs" disabled={disabled} onClick={() => setLine({ item, revision: pallet.revision })} aria-label={`Edit lot ${item.lot_code}`}>Edit</Button></Table.Td>}
                   </Table.Tr>
                 ))}
               </Table.Tbody>

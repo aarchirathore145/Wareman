@@ -13,7 +13,7 @@ if (existsSync('.env.e2e')) {
 
 const baseURL = process.env.UI_BASE_URL || process.env.BASE_URL || 'http://127.0.0.1:5173';
 const revisedLayout = process.env.E2E_WAREHOUSE_MODE === 'revised';
-const revisedSpecs = /revised-(layout|catalog|dock|placement)\.spec\.ts/;
+const revisedSpecs = /revised-(layout|catalog|dock|placement|reliability)\.spec\.ts/;
 
 /**
  * The suite runs against an already-running UI and API (no `webServer` block:
