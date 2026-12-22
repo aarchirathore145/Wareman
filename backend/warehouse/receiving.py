@@ -61,7 +61,7 @@ class RegisterDraft:
         # Neither identity exists yet. Their unique indexes arbitrate creation.
         return None
 
-    def apply(self, state: None) -> StockEffects:
+    def apply(self, state: None, actor_id: int) -> StockEffects:
         receipt, _ = Receipt.objects.get_or_create(reference=self.receipt_reference)
         try:
             pallet = RevisedPallet.objects.create(
@@ -212,7 +212,7 @@ class EditDraftLine(DraftCommand):
     def rules(self):
         return (_current_draft, self._valid_line)
 
-    def apply(self, state: LockedDraft) -> StockEffects:
+    def apply(self, state: LockedDraft, actor_id: int) -> StockEffects:
         lot, _ = Lot.objects.get_or_create(
             product=state.products[self.sku],
             lot_code=self.lot_code,
@@ -286,7 +286,7 @@ class ReceiveOperation(DraftCommand):
     def rules(self):
         return (_current_draft, self._valid_receipt)
 
-    def apply(self, state: LockedDraft) -> StockEffects:
+    def apply(self, state: LockedDraft, actor_id: int) -> StockEffects:
         # The fixed dock is a history endpoint and does not allocate a rack slot.
         dock = Location.objects.get(code=TRANSFER_POINT_CODE, kind=LocationKind.TRANSFER)
         pallet = state.pallet
@@ -316,7 +316,7 @@ class VoidDraft(DraftCommand):
         super().__post_init__()
         object.__setattr__(self, "reason", text_value(self.reason, "void reason", max_length=500))
 
-    def apply(self, state: LockedDraft) -> StockEffects:
+    def apply(self, state: LockedDraft, actor_id: int) -> StockEffects:
         pallet = state.pallet
         before = {"state": pallet.state, "revision": str(pallet.revision)}
         _advance(pallet, RevisedPalletState.VOID)

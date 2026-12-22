@@ -44,9 +44,10 @@ export function useStockSearch(q: string, page: number) {
   });
 }
 
-export function usePalletContents(code: string) {
+export function usePalletContents(code: string, enabled = true) {
   return useQuery({
     queryKey: ['pallet-contents', code],
+    enabled,
     queryFn: ({ signal }) => api.get<PalletContents>(`${base}/stock/pallet/`, { signal, query: { code } }),
   });
 }

@@ -36,7 +36,8 @@ class BigIntegerText(serializers.RegexField):
 
     def __init__(self, *, minimum=0, **kwargs):
         self.minimum = minimum
-        super().__init__(regex=r"^[0-9]{1,19}$", **kwargs)
+        pattern = r"^-?[0-9]{1,19}$" if minimum < 0 else r"^[0-9]{1,19}$"
+        super().__init__(regex=pattern, **kwargs)
 
     def to_internal_value(self, data):
         if not isinstance(data, str):
@@ -81,6 +82,7 @@ class VoidDraftSerializer(PalletCommandSerializer):
 
 class StockResultSerializer(serializers.Serializer):
     reference = serializers.UUIDField()
+    subject_id = serializers.CharField(required=False)
     code = serializers.CharField()
     state = serializers.ChoiceField(choices=RevisedPalletState.choices)
     revision = serializers.CharField()

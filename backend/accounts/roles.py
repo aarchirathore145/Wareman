@@ -27,6 +27,7 @@ class Capability(StrEnum):
     MANAGE_WAREHOUSE = "manage_warehouse"
     MANAGE_CATALOG = "manage_catalog"
     OPERATE_STOCK = "operate_stock"
+    REVIEW_ADJUSTMENTS = "review_adjustments"
     VIEW_DASHBOARD = "view_dashboard"
 
 

@@ -8,6 +8,7 @@ from warehouse.models import ON_HAND_PALLET_STATES, Occupancy, RevisedPallet, Re
 
 PALLET_FIELDS = (
     "code",
+    "revision",
     "state",
     "category_code",
     "display_description",

@@ -79,4 +79,5 @@ class StockSearchResultSerializer(StockLineSerializer):
 
 
 class CatalogPalletDetailSerializer(CatalogPalletSerializer):
+    revision = serializers.CharField()
     lines = StockLineSerializer(many=True)

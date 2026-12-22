@@ -410,6 +410,159 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stock-control/adjustments/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Authenticate first, then fence all handlers from the other warehouse mode. */
+        get: operations["v1_stock_control_adjustments_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-control/approve-adjustment/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Authenticate first, then fence all handlers from the other warehouse mode. */
+        post: operations["v1_stock_control_approve_adjustment_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-control/counts/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Authenticate first, then fence all handlers from the other warehouse mode. */
+        get: operations["v1_stock_control_counts_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-control/expiry/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Authenticate first, then fence all handlers from the other warehouse mode. */
+        get: operations["v1_stock_control_expiry_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-control/lots/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Authenticate first, then fence all handlers from the other warehouse mode. */
+        get: operations["v1_stock_control_lots_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-control/open-count/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Authenticate first, then fence all handlers from the other warehouse mode. */
+        post: operations["v1_stock_control_open_count_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-control/reject-adjustment/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Authenticate first, then fence all handlers from the other warehouse mode. */
+        post: operations["v1_stock_control_reject_adjustment_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-control/request-adjustment/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Authenticate first, then fence all handlers from the other warehouse mode. */
+        post: operations["v1_stock_control_request_adjustment_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-control/submit-count/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Authenticate first, then fence all handlers from the other warehouse mode. */
+        post: operations["v1_stock_control_submit_count_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stock/dispatch/": {
         parameters: {
             query?: never;
@@ -690,12 +843,42 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Adjustment: {
+            id: string;
+            code: string;
+            count_id: string | null;
+            expected_revision: string;
+            status: components["schemas"]["AdjustmentStatusEnum"];
+            request_reason: string;
+            requester: string;
+            requester_id: string;
+            /** Format: date-time */
+            requested_at: string;
+            reviewer: string | null;
+            /** Format: date-time */
+            reviewed_at: string | null;
+            review_reason: string;
+            lines: components["schemas"]["AdjustmentLine"][];
+        };
+        AdjustmentLine: {
+            lot_id: string;
+            sku: string;
+            lot_code: string;
+            units_delta: string;
+        };
+        /**
+         * @description * `pending` - Pending
+         *     * `approved` - Approved
+         *     * `rejected` - Rejected
+         * @enum {string}
+         */
+        AdjustmentStatusEnum: "pending" | "approved" | "rejected";
         /** @description OpenAPI representation of the shared DRF error envelope. */
         ApiError: {
             error: components["schemas"]["ErrorDetails"];
         };
         /** @enum {string} */
-        CapabilitiesEnum: "manage_users" | "manage_warehouse" | "manage_catalog" | "operate_stock" | "view_dashboard";
+        CapabilitiesEnum: "manage_users" | "manage_warehouse" | "manage_catalog" | "operate_stock" | "review_adjustments" | "view_dashboard";
         Capacity: {
             racks: number;
             occupied: number;
@@ -714,7 +897,12 @@ export interface components {
             receipt_reference: string;
             shipment_reference: string | null;
             location_code: string | null;
+            revision: string;
             lines: components["schemas"]["StockLine"][];
+        };
+        CountLineInputRequest: {
+            lot_id: string;
+            units: string;
         };
         CreateProductRequest: {
             sku: string;
@@ -747,6 +935,10 @@ export interface components {
             as_of: string;
             is_today: boolean;
         };
+        DeltaLineInputRequest: {
+            lot_id: string;
+            units: string;
+        };
         DispatchRequest: {
             /** Format: uuid */
             request_key: string;
@@ -774,6 +966,16 @@ export interface components {
             fields?: {
                 [key: string]: string[];
             };
+        };
+        ExpiryAlert: {
+            lot_id: string;
+            sku: string;
+            lot_code: string;
+            code: string;
+            units: string;
+            /** Format: date */
+            expiry_date: string;
+            readonly status: string;
         };
         /** @description Validates *shape*; the service validates against warehouse *state*. */
         LoadPalletRequest: {
@@ -811,6 +1013,11 @@ export interface components {
         };
         LogoutRequest: {
             refresh: string;
+        };
+        LotLookup: {
+            id: string;
+            sku: string;
+            lot_code: string;
         };
         MaintenanceReasonRequest: {
             reason: string;
@@ -857,6 +1064,59 @@ export interface components {
          * @enum {string}
          */
         MovementKindEnum: "load" | "unload";
+        ObservedLine: {
+            lot_id: string;
+            sku: string;
+            lot_code: string;
+            expected_units: string;
+            observed_units: string | null;
+            readonly variance: string | null;
+        };
+        PaginatedAdjustmentList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["Adjustment"][];
+        };
+        PaginatedExpiryAlertList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["ExpiryAlert"][];
+        };
+        PaginatedLotLookupList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["LotLookup"][];
+        };
         PaginatedMovementList: {
             /** @example 123 */
             count: number;
@@ -902,6 +1162,21 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["Product"][];
         };
+        PaginatedStockCountList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["StockCount"][];
+        };
         PaginatedStockSearchResultList: {
             /** @example 123 */
             count: number;
@@ -945,6 +1220,12 @@ export interface components {
             readonly loaded_at: string;
             /** Format: date-time */
             readonly unloaded_at: string | null;
+        };
+        PalletCommandRequest: {
+            /** Format: uuid */
+            request_key: string;
+            code: string;
+            expected_revision: string;
         };
         PalletDetail: {
             readonly id: number;
@@ -1054,6 +1335,22 @@ export interface components {
             category_code: string;
             receipt_reference: string;
         };
+        RejectAdjustmentInputRequest: {
+            /** Format: uuid */
+            request_key: string;
+            code: string;
+            adjustment_id: string;
+            reason: string;
+        };
+        RequestAdjustmentInputRequest: {
+            /** Format: uuid */
+            request_key: string;
+            code: string;
+            expected_revision: string;
+            reason: string;
+            count_id?: string;
+            lines: components["schemas"]["DeltaLineInputRequest"][];
+        };
         ReturnRequest: {
             /** Format: uuid */
             request_key: string;
@@ -1061,6 +1358,12 @@ export interface components {
             expected_revision: string;
             destination: string;
             reason: string;
+        };
+        ReviewAdjustmentInputRequest: {
+            /** Format: uuid */
+            request_key: string;
+            code: string;
+            adjustment_id: string;
         };
         /**
          * @description * `admin` - Admin
@@ -1109,6 +1412,25 @@ export interface components {
          * @enum {string}
          */
         StateEnum: "DRAFT" | "VOID" | "STAGED_IN" | "STORED" | "STAGED_OUT" | "DISPATCHED";
+        StockCount: {
+            id: string;
+            code: string;
+            pallet_revision: string;
+            status: components["schemas"]["StockCountStatusEnum"];
+            opened_by: string;
+            /** Format: date-time */
+            opened_at: string;
+            submitted_by: string | null;
+            /** Format: date-time */
+            submitted_at: string | null;
+            lines: components["schemas"]["ObservedLine"][];
+        };
+        /**
+         * @description * `open` - Open
+         *     * `submitted` - Submitted
+         * @enum {string}
+         */
+        StockCountStatusEnum: "open" | "submitted";
         StockLine: {
             sku: string | null;
             product_name: string | null;
@@ -1121,6 +1443,7 @@ export interface components {
         StockResult: {
             /** Format: uuid */
             reference: string;
+            subject_id?: string;
             code: string;
             state: components["schemas"]["StateEnum"];
             revision: string;
@@ -1136,6 +1459,13 @@ export interface components {
             code: string;
             state: components["schemas"]["StateEnum"];
             location_code: string | null;
+        };
+        SubmitCountInputRequest: {
+            /** Format: uuid */
+            request_key: string;
+            code: string;
+            count_id: string;
+            lines: components["schemas"]["CountLineInputRequest"][];
         };
         /** @description Documentation-only: describes the login response for the OpenAPI schema. */
         TokenPairResponse: {
@@ -2341,6 +2671,590 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Shuttle"];
+                };
+            };
+        };
+    };
+    v1_stock_control_adjustments_list: {
+        parameters: {
+            query?: {
+                code?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedAdjustmentList"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    v1_stock_control_approve_adjustment_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewAdjustmentInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReviewAdjustmentInputRequest"];
+                "multipart/form-data": components["schemas"]["ReviewAdjustmentInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    v1_stock_control_counts_list: {
+        parameters: {
+            query?: {
+                code?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedStockCountList"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    v1_stock_control_expiry_list: {
+        parameters: {
+            query?: {
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedExpiryAlertList"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    v1_stock_control_lots_list: {
+        parameters: {
+            query: {
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                sku: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedLotLookupList"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    v1_stock_control_open_count_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PalletCommandRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PalletCommandRequest"];
+                "multipart/form-data": components["schemas"]["PalletCommandRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    v1_stock_control_reject_adjustment_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectAdjustmentInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["RejectAdjustmentInputRequest"];
+                "multipart/form-data": components["schemas"]["RejectAdjustmentInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    v1_stock_control_request_adjustment_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestAdjustmentInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["RequestAdjustmentInputRequest"];
+                "multipart/form-data": components["schemas"]["RequestAdjustmentInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    v1_stock_control_submit_count_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitCountInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["SubmitCountInputRequest"];
+                "multipart/form-data": components["schemas"]["SubmitCountInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };

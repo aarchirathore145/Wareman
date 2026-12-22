@@ -4,11 +4,11 @@ from dataclasses import dataclass
 from datetime import datetime
 from sqlite3 import SQLITE_CONSTRAINT_UNIQUE
 from typing import ClassVar
-from zoneinfo import ZoneInfo
 
 from django.db import IntegrityError, connection
 from django.utils import timezone
 
+from warehouse.calendar import warehouse_date
 from warehouse.catalog_rules import text_value
 from warehouse.layout import TRANSFER_POINT_CODE
 from warehouse.models import (
@@ -242,7 +242,7 @@ class LoadOperation(RackDestinationCommand):
     def rules(self):
         return (self._current, _destination_violation)
 
-    def apply(self, state: Placement) -> StockEffects:
+    def apply(self, state: Placement, actor_id: int) -> StockEffects:
         _open_rack(state)
         return _move(
             state,
@@ -282,7 +282,7 @@ class TransferOperation(RackDestinationCommand):
     def rules(self):
         return (self._current, self._source, _destination_violation)
 
-    def apply(self, state: Placement) -> StockEffects:
+    def apply(self, state: Placement, actor_id: int) -> StockEffects:
         _close_rack(state)
         _open_rack(state)
         return _move(
@@ -319,7 +319,7 @@ class UnloadOperation(PlacementCommand):
     def rules(self):
         return (self._current, self._source)
 
-    def apply(self, state: Placement) -> StockEffects:
+    def apply(self, state: Placement, actor_id: int) -> StockEffects:
         shipment, _ = Shipment.objects.get_or_create(reference=self.shipment_reference)
         _close_rack(state)
         return _move(
@@ -346,7 +346,7 @@ class ReturnOperation(RackDestinationCommand):
     def rules(self):
         return (self._current, _destination_violation)
 
-    def apply(self, state: Placement) -> StockEffects:
+    def apply(self, state: Placement, actor_id: int) -> StockEffects:
         _open_rack(state)
         return _move(
             state,
@@ -378,9 +378,7 @@ class DispatchOperation(PlacementCommand):
             return state.violation(
                 "shipment_reference_mismatch", "The shipment reference does not match this pallet."
             )
-        local_date = timezone.localtime(
-            state.occurred_at, ZoneInfo(state.dock.warehouse.timezone)
-        ).date()
+        local_date = warehouse_date(state.occurred_at, state.dock.warehouse.timezone)
         if PalletLine.objects.filter(
             pallet=state.pallet, units__gt=0, lot__expiry_date__lt=local_date
         ).exists():
@@ -391,7 +389,7 @@ class DispatchOperation(PlacementCommand):
     def rules(self):
         return (self._current, self._shipment)
 
-    def apply(self, state: Placement) -> StockEffects:
+    def apply(self, state: Placement, actor_id: int) -> StockEffects:
         deltas = tuple(
             (lot_id, -units)
             for lot_id, units in state.pallet.lines.filter(units__gt=0)

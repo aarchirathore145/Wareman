@@ -728,18 +728,165 @@ class RevisedMovement(models.Model):
         return f"{self.action} for pallet {self.pallet_id}"
 
 
+class CountStatus(models.TextChoices):
+    OPEN = "open", "Open"
+    SUBMITTED = "submitted", "Submitted"
+
+
+class StockCount(models.Model):
+    pallet = models.ForeignKey(RevisedPallet, on_delete=models.PROTECT)
+    opened_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    opened_at = models.DateTimeField(default=timezone.now)
+    pallet_revision = models.PositiveBigIntegerField()
+    status = models.CharField(max_length=12, choices=CountStatus.choices, default=CountStatus.OPEN)
+    submitted_at = models.DateTimeField(null=True)
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, related_name="+"
+    )
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["pallet", "opened_at", "id"], name="stock_count_pallet_time")
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(
+                    status=CountStatus.OPEN, submitted_at__isnull=True, submitted_by__isnull=True
+                )
+                | Q(
+                    status=CountStatus.SUBMITTED,
+                    submitted_at__isnull=False,
+                    submitted_by__isnull=False,
+                ),
+                name="stock_count_submission_shape",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Stock count {self.pk}"
+
+
+class CountLine(models.Model):
+    count = models.ForeignKey(StockCount, on_delete=models.PROTECT, related_name="lines")
+    lot = models.ForeignKey(Lot, on_delete=models.PROTECT)
+    expected_units = models.PositiveBigIntegerField()
+    observed_units = models.PositiveBigIntegerField(null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["count", "lot"], name="stock_count_lot_unique"),
+        ]
+
+    def __str__(self):
+        return f"Count {self.count_id}, lot {self.lot_id}"
+
+
+class AdjustmentStatus(models.TextChoices):
+    PENDING = "pending", "Pending"
+    APPROVED = "approved", "Approved"
+    REJECTED = "rejected", "Rejected"
+
+
+class Adjustment(models.Model):
+    pallet = models.ForeignKey(RevisedPallet, on_delete=models.PROTECT)
+    requester = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    count = models.ForeignKey(StockCount, on_delete=models.PROTECT, null=True)
+    expected_revision = models.PositiveBigIntegerField()
+    requested_at = models.DateTimeField(default=timezone.now)
+    status = models.CharField(
+        max_length=12, choices=AdjustmentStatus.choices, default=AdjustmentStatus.PENDING
+    )
+    request_reason = models.TextField()
+    reviewer = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, related_name="+"
+    )
+    reviewed_at = models.DateTimeField(null=True)
+    review_reason = models.TextField(blank=True, default="")
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["status", "requested_at", "id"], name="adjustment_status_time")
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(request_reason__regex=r"\S"),
+                name="adjustment_request_reason",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    status=AdjustmentStatus.PENDING,
+                    reviewer__isnull=True,
+                    reviewed_at__isnull=True,
+                    review_reason="",
+                )
+                | (
+                    Q(
+                        status=AdjustmentStatus.APPROVED,
+                        reviewer__isnull=False,
+                        reviewed_at__isnull=False,
+                    )
+                    & ~Q(reviewer=models.F("requester"))
+                )
+                | Q(
+                    status=AdjustmentStatus.REJECTED,
+                    reviewer__isnull=False,
+                    reviewed_at__isnull=False,
+                    review_reason__regex=r"\S",
+                ),
+                name="adjustment_review_shape",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Adjustment {self.pk}"
+
+
+class AdjustmentLine(models.Model):
+    adjustment = models.ForeignKey(Adjustment, on_delete=models.PROTECT, related_name="lines")
+    lot = models.ForeignKey(Lot, on_delete=models.PROTECT)
+    units_delta = models.BigIntegerField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["adjustment", "lot"], name="adjustment_lot_unique"),
+            models.CheckConstraint(condition=~Q(units_delta=0), name="adjustment_delta_nonzero"),
+        ]
+
+    def __str__(self):
+        return f"Adjustment {self.adjustment_id}, lot {self.lot_id}"
+
+
 class StockLedgerEntry(models.Model):
     pallet = models.ForeignKey(RevisedPallet, on_delete=models.PROTECT)
     lot = models.ForeignKey(Lot, on_delete=models.PROTECT)
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     posted_at = models.DateTimeField(default=timezone.now)
     units_delta = models.BigIntegerField()
-    movement = models.ForeignKey(RevisedMovement, on_delete=models.PROTECT)
+    movement = models.ForeignKey(RevisedMovement, on_delete=models.PROTECT, null=True)
+    adjustment = models.ForeignKey(Adjustment, on_delete=models.PROTECT, null=True)
 
     class Meta:
         constraints = [
             models.CheckConstraint(condition=~Q(units_delta=0), name="stock_ledger_delta_nonzero"),
-            models.UniqueConstraint(fields=["movement", "lot"], name="stock_ledger_movement_lot"),
+            models.UniqueConstraint(
+                fields=["movement", "lot"],
+                condition=Q(movement__isnull=False),
+                name="stock_ledger_movement_lot",
+            ),
+            models.UniqueConstraint(
+                fields=["adjustment", "lot"],
+                condition=Q(adjustment__isnull=False),
+                name="stock_ledger_adjustment_lot",
+            ),
+            models.CheckConstraint(
+                condition=Q(movement__isnull=False, adjustment__isnull=True)
+                | Q(movement__isnull=True, adjustment__isnull=False),
+                name="stock_ledger_single_source",
+            ),
         ]
         indexes = [
             models.Index(

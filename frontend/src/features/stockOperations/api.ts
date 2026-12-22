@@ -20,12 +20,20 @@ type PlacementCommand =
   | Command<'unload', Schemas['UnloadRequest']>
   | Command<'return', Schemas['ReturnRequest']>
   | Command<'dispatch', Schemas['DispatchRequest']>;
-type StockCommand = DockCommand | PlacementCommand;
+type StockControlCommand =
+  | Command<'open-count', Schemas['PalletCommandRequest']>
+  | Command<'submit-count', Schemas['SubmitCountInputRequest']>
+  | Command<'request-adjustment', Schemas['RequestAdjustmentInputRequest']>
+  | Command<'approve-adjustment', Schemas['ReviewAdjustmentInputRequest']>
+  | Command<'reject-adjustment', Schemas['RejectAdjustmentInputRequest']>;
+type StockCommand = DockCommand | PlacementCommand | StockControlCommand;
 type Submission = StockCommand & { requestKey: string };
 export type SubmitStockCommand = (command: StockCommand) => Promise<boolean>;
 
 const dockPaths = new Set<StockCommand['path']>(['drafts', 'draft-lines', 'receive', 'void']);
+const controlPaths = new Set<StockCommand['path']>(['open-count', 'submit-count', 'request-adjustment', 'approve-adjustment', 'reject-adjustment']);
 const inventoryQueries = [
+  ['stock-control'], ['history'],
   ['dock-queues'], ['revised-warehouse-map'], ['warehouse-placement-pallets'], ['stock-search'], ['pallet-contents'],
 ];
 
@@ -38,7 +46,7 @@ export function useStockSubmission(onSuccess?: (command: StockCommand) => void) 
   ));
   const mutation = useMutation({
     mutationFn: (command: Submission) => {
-      const group = dockPaths.has(command.path) ? 'dock' : 'stock';
+      const group = dockPaths.has(command.path) ? 'dock' : controlPaths.has(command.path) ? 'stock-control' : 'stock';
       return api.post<StockResult>(
         `/api/v1/${group}/${command.path}/`, { ...command.data, request_key: command.requestKey },
       );

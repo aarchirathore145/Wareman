@@ -19,12 +19,14 @@ from core.exceptions import DomainError
 from warehouse.catalog_rules import InvalidCatalogValue, text_value
 from warehouse.mode import WarehouseMode, require_mode
 from warehouse.models import (
+    Adjustment,
     AuditLog,
     AuditOutcome,
     OperationRequest,
     OperationStatus,
     RevisedMovement,
     RevisedPallet,
+    StockCount,
     StockLedgerEntry,
 )
 
@@ -52,6 +54,7 @@ class Violation:
     code: str
     message: str
     subject_id: int = 0
+    subject_type: str = "revisedpallet"
 
 
 class StockRejected(Exception):
@@ -88,11 +91,19 @@ class MovementPosting:
 
 
 @dataclass(frozen=True)
+class AdjustmentPosting:
+    adjustment: Adjustment
+    lot_deltas: Sequence[tuple[int, int]]
+
+
+@dataclass(frozen=True)
 class StockEffects:
     pallet: RevisedPallet
     before: dict
     after: dict
     posting: MovementPosting | None = None
+    subject: StockCount | Adjustment | None = None
+    adjustment_posting: AdjustmentPosting | None = None
 
 
 class StockOperation[State](Protocol):
@@ -100,12 +111,12 @@ class StockOperation[State](Protocol):
     rules: Sequence[Callable[[State], Violation | None]]
 
     def lock(self) -> State: ...
-    def apply(self, state: State) -> StockEffects: ...
+    def apply(self, state: State, actor_id: int) -> StockEffects: ...
 
 
-def _authorize(actor: User, session: Token | None) -> None:
+def _authorize(actor: User, session: Token | None, capability: Capability) -> None:
     current = User.objects.filter(pk=actor.pk, is_active=True).first()
-    if current is None or not current.has_capability(Capability.OPERATE_STOCK):
+    if current is None or not current.has_capability(capability):
         raise StockWriteDenied()
     if session is not None:
         try:
@@ -128,7 +139,7 @@ def _recorded(request: OperationRequest) -> RecordedOutcome:
     return RecordedOutcome(request.result_payload, request.status == OperationStatus.REJECTED)
 
 
-def _succeed(request: OperationRequest, effects: StockEffects) -> RecordedOutcome:
+def _post_ledger(request: OperationRequest, effects: StockEffects) -> None:
     if effects.posting is not None:
         movement = effects.posting.event
         movement.operation_request = request
@@ -148,11 +159,31 @@ def _succeed(request: OperationRequest, effects: StockEffects) -> RecordedOutcom
                 for lot_id, delta in effects.posting.lot_deltas
             ]
         )
+    if effects.adjustment_posting is not None:
+        posting = effects.adjustment_posting
+        StockLedgerEntry.objects.bulk_create(
+            [
+                StockLedgerEntry(
+                    pallet=effects.pallet,
+                    actor_id=request.actor_id,
+                    lot_id=lot_id,
+                    posted_at=posting.adjustment.reviewed_at,
+                    adjustment=posting.adjustment,
+                    units_delta=delta,
+                )
+                for lot_id, delta in posting.lot_deltas
+            ]
+        )
+
+
+def _succeed(request: OperationRequest, effects: StockEffects) -> RecordedOutcome:
+    _post_ledger(request, effects)
+    subject = effects.subject or effects.pallet
     AuditLog.objects.create(
         actor_id=request.actor_id,
         action=request.command_type,
-        subject_type="revisedpallet",
-        subject_id=effects.pallet.pk,
+        subject_type=subject._meta.model_name,
+        subject_id=subject.pk,
         before=effects.before,
         after=effects.after,
     )
@@ -164,6 +195,8 @@ def _succeed(request: OperationRequest, effects: StockEffects) -> RecordedOutcom
         "state": effects.pallet.state,
         "revision": str(effects.pallet.revision),
     }
+    if effects.subject is not None:
+        request.result_payload["subject_id"] = str(subject.pk)
     request.save(update_fields=["status", "finished_at", "result_payload"])
     return _recorded(request)
 
@@ -185,9 +218,10 @@ def _attempt(
     session: Token | None,
     operation: StockOperation,
     fingerprint: str,
+    capability: Capability,
 ) -> RecordedOutcome | None:
     request = OperationRequest.objects.select_for_update().get(pk=request_id)
-    _authorize(actor, session)
+    _authorize(actor, session, capability)
     _check_fingerprint(request, fingerprint)
     if request.status in (OperationStatus.SUCCEEDED, OperationStatus.REJECTED):
         return _recorded(request)
@@ -196,16 +230,16 @@ def _attempt(
     try:
         with transaction.atomic():
             state = operation.lock()
-            _authorize(actor, session)
+            _authorize(actor, session, capability)
             for rule in operation.rules:
                 if violation := rule(state):
                     raise StockRejected(violation)
-            effects = operation.apply(state)
-            _authorize(actor, session)
+            effects = operation.apply(state, actor.pk)
+            _authorize(actor, session, capability)
             return _succeed(request, effects)
     except StockRejected as error:
         # The stock savepoint has rolled back. The outer request lock still protects this key.
-        _authorize(actor, session)
+        _authorize(actor, session, capability)
         request.status = OperationStatus.REJECTION_PENDING
         request.pending_rejection = asdict(error.violation)
         request.save(update_fields=["status", "pending_rejection"])
@@ -213,15 +247,17 @@ def _attempt(
 
 
 @transaction.atomic(durable=True)
-def _finalize_rejection(request_id: int, actor: User, session: Token | None) -> RecordedOutcome:
+def _finalize_rejection(
+    request_id: int, actor: User, session: Token | None, capability: Capability
+) -> RecordedOutcome:
     request = OperationRequest.objects.select_for_update().get(pk=request_id)
-    _authorize(actor, session)
+    _authorize(actor, session, capability)
     if request.status == OperationStatus.REJECTION_PENDING:
         pending = Violation(**request.pending_rejection)
         audit = AuditLog.objects.create(
             actor_id=request.actor_id,
             action=request.command_type,
-            subject_type="revisedpallet",
+            subject_type=pending.subject_type,
             subject_id=pending.subject_id,
             outcome=AuditOutcome.REJECTED,
             reason_code=pending.code,
@@ -262,7 +298,8 @@ def execute_stock_operation(
         raise RuntimeError("Stock operations require an autocommit caller.")
     if not isinstance(request_key, UUID):
         raise ValueError("A UUID request key is required.")
-    _authorize(actor, session)
+    capability = getattr(operation, "capability", Capability.OPERATE_STOCK)
+    _authorize(actor, session, capability)
     canonical = dumps(
         {
             "version": 1,
@@ -275,8 +312,8 @@ def execute_stock_operation(
     )
     fingerprint = sha256(canonical.encode()).hexdigest()
     request_id = _claim(actor, request_key, operation, fingerprint)
-    result = _attempt(request_id, actor, session, operation, fingerprint)
+    result = _attempt(request_id, actor, session, operation, fingerprint, capability)
     if result is None:
-        result = _finalize_rejection(request_id, actor, session)
-    _authorize(actor, session)
+        result = _finalize_rejection(request_id, actor, session, capability)
+    _authorize(actor, session, capability)
     return result
