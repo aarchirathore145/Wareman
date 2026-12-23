@@ -181,7 +181,10 @@ class TestUserAdministration:
         tech_client = client_for(technician)
         client_for(admin).patch(f"{USERS}{technician.pk}/", {"role": "auditor"})
         # Role is read from the DB on every request, not baked into the token.
-        assert tech_client.get(ME).json()["capabilities"] == ["view_dashboard"]
+        assert tech_client.get(ME).json()["capabilities"] == [
+            "view_dashboard",
+            "view_warehouse_history",
+        ]
         assert tech_client.post("/api/v1/pallets/", {}).status_code == 403
 
     def test_only_the_final_active_admin_is_protected(self, admin, make_user, client_for):

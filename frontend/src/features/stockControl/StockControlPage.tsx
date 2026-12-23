@@ -1,5 +1,6 @@
 import { Button, Group, Stack, Table, Tabs, TextInput } from '@mantine/core';
 import { useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router';
 
 import { useAuth } from '@/auth/context';
 import { PageHeader } from '@/components/PageHeader';
@@ -51,8 +52,9 @@ export function StockControlPage() {
   const { can } = useAuth();
   const operator = can('operate_stock');
   const [tab, setTab] = useState<string | null>('counts');
-  const [code, setCode] = useState('');
-  const [draftCode, setDraftCode] = useState('');
+  const [params] = useSearchParams();
+  const [code, setCode] = useState(params.get('code') ?? '');
+  const [draftCode, setDraftCode] = useState(code);
   const [request, setRequest] = useState(false);
   const pallet = usePalletContents(code, operator && Boolean(code) && tab !== 'expiry');
   const selectedPallet = pallet.data;

@@ -29,12 +29,15 @@ class Capability(StrEnum):
     OPERATE_STOCK = "operate_stock"
     REVIEW_ADJUSTMENTS = "review_adjustments"
     VIEW_DASHBOARD = "view_dashboard"
+    VIEW_WAREHOUSE_HISTORY = "view_warehouse_history"
 
 
 ROLE_CAPABILITIES: Final[Mapping[str, frozenset[Capability]]] = MappingProxyType(
     {
         Role.ADMIN: frozenset(Capability),  # every capability
-        Role.AUDITOR: frozenset({Capability.VIEW_DASHBOARD}),  # read-only
+        Role.AUDITOR: frozenset(
+            {Capability.VIEW_DASHBOARD, Capability.VIEW_WAREHOUSE_HISTORY}
+        ),  # read-only
         Role.TECHNICIAN: frozenset({Capability.OPERATE_STOCK}),
     }
 )

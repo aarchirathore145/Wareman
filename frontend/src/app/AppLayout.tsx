@@ -37,7 +37,7 @@ export function AppLayout() {
   const mode = useWarehouseMode();
   const legacy = mode.data?.mode === 'legacy';
   const isLegacyPage = (path: string) => path === '/shuttle' || path === '/dashboard';
-  const isRevisedPage = (path: string) => path === '/catalog' || path === '/stock' || path === '/dock' || path === '/stock-control';
+  const isRevisedPage = (path: string) => path === '/catalog' || path === '/stock' || path === '/dock' || path === '/stock-control' || path === '/history';
   const pageAvailable = (path: string) => {
     const route = path.replace(/\/+$/, '') || '/';
     return legacy ? !isRevisedPage(route) : !isLegacyPage(route);

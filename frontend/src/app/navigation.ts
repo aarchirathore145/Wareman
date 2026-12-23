@@ -1,4 +1,4 @@
-import { IconChartBar, IconLayoutGrid, IconRobot, IconUsers, IconListDetails, IconSearch, IconTruck, IconClipboardList, type Icon } from '@tabler/icons-react';
+import { IconChartBar, IconLayoutGrid, IconRobot, IconUsers, IconListDetails, IconSearch, IconTruck, IconClipboardList, IconHistory, type Icon } from '@tabler/icons-react';
 
 import type { Capability } from '@/api/types';
 
@@ -18,5 +18,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { to: '/stock', label: 'Stock search', icon: IconSearch },
   { to: '/dock', label: 'Dock queues', icon: IconTruck },
   { to: '/stock-control', label: 'Stock control', icon: IconClipboardList },
+  { to: '/history', label: 'History', icon: IconHistory },
   { to: '/users', label: 'Users', icon: IconUsers, capability: 'manage_users' },
 ];

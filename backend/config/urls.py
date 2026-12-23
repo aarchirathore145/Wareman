@@ -12,6 +12,7 @@ api_v1 = [
     path("dock/", include("warehouse.receiving_views")),
     path("stock/", include("warehouse.placement_views")),
     path("stock-control/", include("warehouse.stock_control_views")),
+    path("history/", include("warehouse.history_views")),
     path("", include("warehouse.urls")),
 ]
 

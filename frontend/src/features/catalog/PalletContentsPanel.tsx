@@ -1,6 +1,7 @@
 import { Alert, Button, Group, Stack, Table, Text, Textarea } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 
 import { errorMessage } from '@/api/errors';
 import { useAuth } from '@/auth/context';
@@ -62,6 +63,12 @@ export function PalletContentsPanel({ code }: { code: string }) {
         <Text fw={600}>{STATE_LABEL[pallet.state]}</Text>
         <Text>{pallet.location_code ?? 'No current location'}</Text>
         <Text>{pallet.category_code ?? 'No category'}</Text>
+      </Group>
+      <Group gap="xs">
+        <Button component={Link} variant="subtle" to={`/history?${new URLSearchParams({ code: pallet.code })}`}>Movement timeline</Button>
+        {can('operate_stock') && !historical && pallet.state !== 'DRAFT' && pallet.state !== 'VOID' && (
+          <Button component={Link} variant="subtle" to={`/stock-control?${new URLSearchParams({ code: pallet.code })}`}>Stock control</Button>
+        )}
       </Group>
       <Text size="sm">Receipt {pallet.receipt_reference}</Text>
       {pallet.shipment_reference && <Text size="sm">Shipment {pallet.shipment_reference}</Text>}

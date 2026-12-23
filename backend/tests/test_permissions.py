@@ -75,7 +75,7 @@ def test_auditor_cannot_unload(auditor, technician, client_for, load_payload):
 def test_me_exposes_capabilities_for_ui_gating(make_user, client_for):
     body = client_for(make_user(Role.AUDITOR)).get("/api/v1/auth/me/").json()
     assert body["role"] == "auditor"
-    assert body["capabilities"] == ["view_dashboard"]
+    assert body["capabilities"] == ["view_dashboard", "view_warehouse_history"]
 
 
 def test_deactivated_user_loses_capabilities(make_user):
