@@ -10,6 +10,10 @@ import { QueryErrorAlert } from '@/components/QueryErrorAlert';
 import { LIVE_POLL_INTERVAL_MS } from '@/config';
 import { formatNumber } from '@/lib/format';
 
+import { FullPageLoader } from '@/components/FullPageLoader';
+import { RevisedDashboardPage } from '@/features/reports/RevisedDashboardPage';
+import { useWarehouseMode } from '@/features/warehouse/revisedApi';
+
 import { useWarehouseSummary } from './api';
 import { ActivityFeed } from './components/ActivityFeed';
 import { InventoryTable } from './components/InventoryTable';
@@ -17,6 +21,13 @@ import { OccupancyChart } from './components/OccupancyChart';
 import { StatCards } from './components/StatCards';
 
 export function DashboardPage() {
+  const mode = useWarehouseMode();
+  if (mode.isPending) return <FullPageLoader label="Loading warehouse mode…" />;
+  if (mode.isError) return <QueryErrorAlert error={mode.error} onRetry={() => void mode.refetch()} />;
+  return mode.data.mode === 'revised' ? <RevisedDashboardPage /> : <LegacyDashboardPage />;
+}
+
+function LegacyDashboardPage() {
   const summary = useWarehouseSummary();
 
   return (

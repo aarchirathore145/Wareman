@@ -11,6 +11,7 @@ interface RequestOptions {
   body?: unknown;
   query?: Query;
   signal?: AbortSignal;
+  accept?: string;
   /** Send the access token and transparently refresh it on 401 (default: true). */
   auth?: boolean;
 }
@@ -24,7 +25,7 @@ function buildUrl(path: string, query?: Query): string {
 }
 
 async function send(method: Method, url: string, options: RequestOptions, accessToken?: string) {
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  const headers: Record<string, string> = { Accept: options.accept ?? 'application/json' };
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
   try {
@@ -80,7 +81,12 @@ function refreshAccessToken(rejected: Tokens): Promise<string | null> {
   return result;
 }
 
-async function request<T>(method: Method, path: string, options: RequestOptions = {}): Promise<T> {
+async function request<T>(
+  method: Method,
+  path: string,
+  options: RequestOptions = {},
+  decode: (response: Response) => Promise<unknown> = (response) => response.json(),
+): Promise<T> {
   const url = buildUrl(path, options.query);
   const useAuth = options.auth ?? true;
   const session = useAuth ? tokenStore.getSnapshot() : null;
@@ -96,7 +102,7 @@ async function request<T>(method: Method, path: string, options: RequestOptions 
   }
 
   if (!response.ok) throw await ApiError.fromResponse(response);
-  const data = response.status === 204 ? undefined : await response.json();
+  const data = response.status === 204 ? undefined : await decode(response);
   if (session && tokenStore.readCurrent()?.sessionId !== session.sessionId) {
     throw new DOMException('The session changed before the request completed.', 'AbortError');
   }
@@ -104,6 +110,8 @@ async function request<T>(method: Method, path: string, options: RequestOptions 
 }
 
 export const api = {
+  getCsv: (path: string, options?: Omit<RequestOptions, 'body'>) =>
+    request<Blob>('GET', path, { ...options, accept: 'text/csv' }, (response) => response.blob()),
   get: <T>(path: string, options?: Omit<RequestOptions, 'body'>) => request<T>('GET', path, options),
   post: <T>(path: string, body?: unknown, options?: RequestOptions) =>
     request<T>('POST', path, { ...options, body }),

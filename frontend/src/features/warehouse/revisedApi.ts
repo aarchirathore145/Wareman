@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/api/client';
 import type { PlacementPallet, WarehouseMode, WarehouseSnapshot, ZonePolicyRequest } from '@/api/types';
 import { LIVE_POLL_INTERVAL_MS } from '@/config';
+import { warehouseReportKey } from '@/features/reports/api';
 
 const revisedMapKey = ['revised-warehouse-map'] as const;
 
@@ -50,6 +51,9 @@ export function useWarehouseLayoutChange() {
         change.action === 'block' ? { reason: change.reason } : undefined,
       );
     },
-    onSettled: () => queries.invalidateQueries({ queryKey: revisedMapKey }),
+    onSettled: () => Promise.all([
+      queries.invalidateQueries({ queryKey: revisedMapKey }),
+      queries.invalidateQueries({ queryKey: warehouseReportKey }),
+    ]),
   });
 }

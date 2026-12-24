@@ -495,6 +495,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/dashboard/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Authenticate first, then fence all handlers from the other warehouse mode. */
+        get: operations["v1_reports_dashboard_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/inventory.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Authenticate first, then fence all handlers from the other warehouse mode. */
+        get: operations["v1_reports_inventory.csv_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/movements.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Authenticate first, then fence all handlers from the other warehouse mode. */
+        get: operations["v1_reports_movements.csv_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/shuttles/": {
         parameters: {
             query?: never;
@@ -1085,6 +1136,16 @@ export interface components {
             as_of: string;
             is_today: boolean;
         };
+        Dashboard: {
+            /** Format: date-time */
+            snapshot_at: string;
+            map: components["schemas"]["WarehouseSnapshot"];
+            inventory: components["schemas"]["ReportInventory"];
+            period: components["schemas"]["ReportPeriod"];
+            trends: components["schemas"]["MovementTrend"][];
+            recent: components["schemas"]["MovementHistory"][];
+            rejections: components["schemas"]["RejectionCount"][];
+        };
         DeltaLineInputRequest: {
             lot_id: string;
             units: string;
@@ -1126,6 +1187,12 @@ export interface components {
             /** Format: date */
             expiry_date: string;
             readonly status: string;
+        };
+        InventoryTotals: {
+            units: string;
+            rack_units: string;
+            dock_units: string;
+            pallet_count: number;
         };
         /** @description Validates *shape*; the service validates against warehouse *state*. */
         LoadPalletRequest: {
@@ -1227,6 +1294,12 @@ export interface components {
          * @enum {string}
          */
         MovementKindEnum: "load" | "unload";
+        MovementTrend: {
+            /** Format: date */
+            day: string;
+            action: components["schemas"]["ActionEnum"];
+            count: number;
+        };
         ObservedLine: {
             lot_id: string;
             sku: string;
@@ -1553,6 +1626,41 @@ export interface components {
             code: string;
             adjustment_id: string;
             reason: string;
+        };
+        RejectionCount: {
+            reason_code: string;
+            count: number;
+        };
+        ReportInventory: {
+            total: components["schemas"]["InventoryTotals"];
+            products: components["schemas"]["ReportProduct"][];
+            lots: components["schemas"]["ReportLot"][];
+        };
+        ReportLot: {
+            units: string;
+            rack_units: string;
+            dock_units: string;
+            pallet_count: number;
+            sku: string;
+            product_name: string;
+            lot_code: string;
+            /** Format: date */
+            expiry_date: string | null;
+        };
+        ReportPeriod: {
+            /** Format: date */
+            start: string;
+            /** Format: date */
+            end: string;
+            location: string;
+        };
+        ReportProduct: {
+            units: string;
+            rack_units: string;
+            dock_units: string;
+            pallet_count: number;
+            sku: string;
+            product_name: string;
         };
         RequestAdjustmentInputRequest: {
             /** Format: uuid */
@@ -3327,6 +3435,198 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Pallet"];
+                };
+            };
+        };
+    };
+    v1_reports_dashboard_retrieve: {
+        parameters: {
+            query?: {
+                end?: string;
+                location?: string;
+                search?: string;
+                start?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dashboard"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    "v1_reports_inventory.csv_retrieve": {
+        parameters: {
+            query?: {
+                format?: "csv" | "json";
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    "v1_reports_movements.csv_retrieve": {
+        parameters: {
+            query?: {
+                end?: string;
+                format?: "csv" | "json";
+                location?: string;
+                start?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };

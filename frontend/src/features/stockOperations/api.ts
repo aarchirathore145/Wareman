@@ -1,3 +1,4 @@
+import { warehouseReportKey } from '@/features/reports/api';
 import { useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
@@ -33,7 +34,7 @@ export type SubmitStockCommand = (command: StockCommand) => Promise<boolean>;
 const dockPaths = new Set<StockCommand['path']>(['drafts', 'draft-lines', 'receive', 'void']);
 const controlPaths = new Set<StockCommand['path']>(['open-count', 'submit-count', 'request-adjustment', 'approve-adjustment', 'reject-adjustment']);
 const inventoryQueries = [
-  ['stock-control'], ['history'],
+  warehouseReportKey, ['stock-control'], ['history'],
   ['dock-queues'], ['revised-warehouse-map'], ['warehouse-placement-pallets'], ['stock-search'], ['pallet-contents'],
 ];
 

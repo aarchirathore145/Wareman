@@ -8,6 +8,9 @@ import { LoginPage } from './support/pages';
  * state. Other tests start already authenticated, which keeps them fast and
  * avoids tripping the API's login rate limit.
  */
+const dashboardTitle = process.env.E2E_WAREHOUSE_MODE === 'revised'
+  ? 'Warehouse dashboard' : 'Auditor dashboard';
+
 for (const role of ROLES) {
   setup(`sign in as ${role}`, async ({ page }) => {
     const { email, password } = credentials(role);
@@ -16,8 +19,7 @@ for (const role of ROLES) {
 
     await expect(page.getByTestId('current-role')).toHaveText(ROLE_LABEL[role]);
     await expect(page.getByRole('heading', {
-      name: role === 'auditor' && process.env.E2E_WAREHOUSE_MODE !== 'revised'
-        ? 'Auditor dashboard' : 'Warehouse map',
+      name: role === 'auditor' ? dashboardTitle : 'Warehouse map',
     })).toBeVisible();
     await page.context().storageState({ path: storageStatePath(role) });
   });
