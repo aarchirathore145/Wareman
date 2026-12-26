@@ -1,4 +1,4 @@
-"""Catalog values and reusable validation for the future receipt command."""
+"""Catalog input and receipt lot validation."""
 
 import re
 from datetime import date

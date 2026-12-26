@@ -33,10 +33,9 @@ from warehouse.models import (
 BIGINT_MAX = (1 << 63) - 1
 
 
-def bounded_integer(value: int, label: str, minimum: int) -> int:
+def validate_bounded_integer(value: int, label: str, minimum: int) -> None:
     if type(value) is not int or not minimum <= value <= BIGINT_MAX:
         raise InvalidCatalogValue(f"Enter a valid {label}.")
-    return value
 
 
 @dataclass(frozen=True)
@@ -46,7 +45,7 @@ class PalletCommand:
 
     def __post_init__(self):
         object.__setattr__(self, "code", text_value(self.code, "pallet code", max_length=32))
-        bounded_integer(self.expected_revision, "pallet revision", 0)
+        validate_bounded_integer(self.expected_revision, "pallet revision", 0)
 
 
 @dataclass(frozen=True)

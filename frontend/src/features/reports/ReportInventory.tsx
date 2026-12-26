@@ -2,11 +2,11 @@ import { SegmentedControl, Table, Text } from '@mantine/core';
 import { useState } from 'react';
 
 import { Panel } from '@/components/Panel';
+import { formatNumber } from '@/lib/format';
 
 import type { Report } from './api';
 
-const quantities = new Intl.NumberFormat();
-const exact = (units: string) => quantities.format(BigInt(units));
+const formatUnits = (units: string) => formatNumber(BigInt(units));
 
 export function ReportInventory({ inventory }: { inventory: Report['inventory'] }) {
   const [group, setGroup] = useState('lot');
@@ -30,15 +30,15 @@ export function ReportInventory({ inventory }: { inventory: Report['inventory'] 
               return <Table.Tr key={JSON.stringify([row.sku, lot])}>
                 <Table.Td>{row.sku}</Table.Td><Table.Td>{row.product_name}</Table.Td>
                 {byLot && <Table.Td>{lot}</Table.Td>}
-                <Table.Td ta="right">{exact(row.rack_units)}</Table.Td><Table.Td ta="right">{exact(row.dock_units)}</Table.Td>
-                <Table.Td ta="right">{exact(row.units)}</Table.Td><Table.Td ta="right">{row.pallet_count}</Table.Td>
+                <Table.Td ta="right">{formatUnits(row.rack_units)}</Table.Td><Table.Td ta="right">{formatUnits(row.dock_units)}</Table.Td>
+                <Table.Td ta="right">{formatUnits(row.units)}</Table.Td><Table.Td ta="right">{row.pallet_count}</Table.Td>
               </Table.Tr>;
             })}</Table.Tbody>
             <Table.Tfoot><Table.Tr>
               <Table.Th colSpan={byLot ? 3 : 2}>Total</Table.Th>
-              <Table.Td ta="right">{exact(inventory.total.rack_units)}</Table.Td>
-              <Table.Td ta="right">{exact(inventory.total.dock_units)}</Table.Td>
-              <Table.Td ta="right">{exact(inventory.total.units)}</Table.Td>
+              <Table.Td ta="right">{formatUnits(inventory.total.rack_units)}</Table.Td>
+              <Table.Td ta="right">{formatUnits(inventory.total.dock_units)}</Table.Td>
+              <Table.Td ta="right">{formatUnits(inventory.total.units)}</Table.Td>
               <Table.Td ta="right">{inventory.total.pallet_count}</Table.Td>
             </Table.Tr></Table.Tfoot>
           </Table>

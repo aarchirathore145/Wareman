@@ -7,7 +7,8 @@ requires-python = ">=3.12"
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings"
 python_files = ["test_*.py"]
-testpaths = ["tests"]
+# Keep unit tests outside the integration suite's autouse database fixture.
+testpaths = ["tests", "unit_tests"]
 addopts = "-q --strict-markers"
 filterwarnings = [
     "error::RuntimeWarning",  # e.g. naive datetimes reaching the DB fail the suite

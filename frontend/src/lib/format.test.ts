@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatDayLabel, formatDuration, formatRelative, utcOffsetLabel } from './format';
+import { formatDayLabel, formatDuration, formatNumber, formatRelative, utcOffsetLabel } from './format';
 
 describe('formatDayLabel', () => {
   it('keeps the calendar day regardless of the runtime timezone', () => {
@@ -42,7 +42,23 @@ describe('formatDuration', () => {
 
 describe('formatRelative', () => {
   it('collapses tiny differences to "just now"', () => {
-    const now = Date.now();
+    const now = Date.parse('2026-11-28T12:00:00Z');
     expect(formatRelative(new Date(now - 2_000), now)).toBe('just now');
+  });
+
+  it('switches from just now to seconds and then to minutes at their boundaries', () => {
+    const now = Date.parse('2026-11-28T12:00:00Z');
+    const formatter = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto', style: 'short' });
+
+    expect(formatRelative(new Date(now - 4_000), now)).toBe('just now');
+    expect(formatRelative(new Date(now - 5_000), now)).toBe(formatter.format(-5, 'second'));
+    expect(formatRelative(new Date(now - 59_000), now)).toBe(formatter.format(-59, 'second'));
+    expect(formatRelative(new Date(now - 60_000), now)).toBe(formatter.format(-1, 'minute'));
+  });
+});
+
+describe('formatNumber', () => {
+  it('keeps adjacent whole-unit totals distinct above the safe number limit', () => {
+    expect(formatNumber(9_007_199_254_740_993n)).not.toBe(formatNumber(9_007_199_254_740_992n));
   });
 });

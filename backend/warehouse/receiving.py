@@ -33,7 +33,7 @@ from warehouse.stock_operations import (
     StockEffects,
     StockRejected,
     Violation,
-    bounded_integer,
+    validate_bounded_integer,
 )
 
 
@@ -179,9 +179,9 @@ class EditDraftLine(DraftCommand):
         super().__post_init__()
         for field in ("sku", "lot_code"):
             object.__setattr__(self, field, text_value(getattr(self, field), field, max_length=64))
-        bounded_integer(self.units, "receipt quantity", 1)
+        validate_bounded_integer(self.units, "receipt quantity", 1)
         if self.line_id is not None:
-            bounded_integer(self.line_id, "draft line identifier", 1)
+            validate_bounded_integer(self.line_id, "draft line identifier", 1)
         if self.expiry_date is not None and type(self.expiry_date) is not date:
             raise InvalidCatalogValue("Enter a valid expiry date.")
 

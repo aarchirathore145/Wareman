@@ -1,18 +1,4 @@
-"""Domain errors and the API-wide error envelope.
-
-Every error response produced by the API has the same shape, which keeps the
-frontend's error handling to a single code path::
-
-    {
-      "error": {
-        "code": "location_occupied",
-        "message": "Location B2 already holds pallet PLT-01001.",
-        "fields": {"location": ["Location B2 already holds pallet PLT-01001."]}
-      }
-    }
-
-``fields`` is only present for field-level problems (HTTP 400, some 409s).
-"""
+"""Domain errors and the API-wide error envelope."""
 
 from __future__ import annotations
 
@@ -29,7 +15,7 @@ from rest_framework.views import exception_handler as drf_exception_handler
 
 logger = logging.getLogger(__name__)
 
-NON_FIELD_KEYS = frozenset({"non_field_errors", "detail"})
+NON_FIELD_PATHS = ("non_field_errors", "detail", "")
 
 
 class DomainError(Exception):
@@ -105,8 +91,8 @@ def api_exception_handler(exc: Exception, context: dict[str, Any]) -> Response |
         )
 
     if isinstance(exc, ValidationError):
-        flat = _flatten(exc.detail) if isinstance(exc.detail, (Mapping, list)) else {}
-        non_field = [msg for key in NON_FIELD_KEYS for msg in flat.pop(key, [])]
+        flat = _flatten(exc.detail)
+        non_field = [msg for key in NON_FIELD_PATHS for msg in flat.pop(key, [])]
         message = non_field[0] if non_field else "Please correct the highlighted fields."
         response.data = _envelope("validation_error", message, flat or None)
         return response

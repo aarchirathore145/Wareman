@@ -1,5 +1,6 @@
 """Revision-aware stock observations and adjustment decisions."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import ClassVar
 
@@ -26,7 +27,7 @@ from warehouse.stock_operations import (
     StockEffects,
     StockRejected,
     Violation,
-    bounded_integer,
+    validate_bounded_integer,
 )
 
 
@@ -39,11 +40,12 @@ class LotQuantity:
 def _ordered_lines(lines: tuple[LotQuantity, ...], *, adjustment: bool) -> tuple[LotQuantity, ...]:
     if not lines:
         raise InvalidCatalogValue("Provide at least one lot quantity.")
+    minimum = -BIGINT_MAX if adjustment else 0
     for line in lines:
-        bounded_integer(line.lot_id, "lot identifier", 1)
-        if adjustment and type(line.units) is int and -BIGINT_MAX <= line.units < 0:
-            continue
-        bounded_integer(line.units, "quantity", 1 if adjustment else 0)
+        validate_bounded_integer(line.lot_id, "lot identifier", 1)
+        validate_bounded_integer(line.units, "quantity", minimum)
+        if adjustment and line.units == 0:
+            raise InvalidCatalogValue("Enter a valid quantity.")
     if len({line.lot_id for line in lines}) != len(lines):
         raise InvalidCatalogValue("Enter each lot once.")
     return tuple(sorted(lines, key=lambda line: line.lot_id))
@@ -103,13 +105,19 @@ def _validate_lots(state: LockedControl, lines: tuple[LotQuantity, ...]) -> Viol
     return None
 
 
-def _projected_balances(
-    state: LockedControl,
-    deltas: tuple[LotQuantity, ...],
-) -> dict[int, int]:
-    current = dict(state.pallet.lines.values_list("lot_id", "units"))
+def adjusted_balances(
+    current: Mapping[int, int], deltas: tuple[LotQuantity, ...]
+) -> dict[int, int] | None:
     projected = {line.lot_id: current.get(line.lot_id, 0) + line.units for line in deltas}
-    if any(units < 0 or units > BIGINT_MAX for units in projected.values()):
+    if not all(0 <= units <= BIGINT_MAX for units in projected.values()):
+        return None
+    return projected
+
+
+def _projected_balances(state: LockedControl, deltas: tuple[LotQuantity, ...]) -> dict[int, int]:
+    current = dict(state.pallet.lines.values_list("lot_id", "units"))
+    projected = adjusted_balances(current, deltas)
+    if projected is None:
         raise StockRejected(
             state.violation(
                 "invalid_adjusted_balance",
@@ -163,7 +171,7 @@ class SubmitCount:
 
     def __post_init__(self):
         object.__setattr__(self, "code", text_value(self.code, "pallet code", max_length=32))
-        bounded_integer(self.count_id, "count identifier", 1)
+        validate_bounded_integer(self.count_id, "count identifier", 1)
         object.__setattr__(self, "lines", _ordered_lines(self.lines, adjustment=False))
 
     def lock(self) -> LockedControl:
@@ -218,7 +226,7 @@ class RequestAdjustment(PalletCommand):
         )
         object.__setattr__(self, "lines", _ordered_lines(self.lines, adjustment=True))
         if self.count_id is not None:
-            bounded_integer(self.count_id, "count identifier", 1)
+            validate_bounded_integer(self.count_id, "count identifier", 1)
 
     def lock(self) -> LockedControl:
         pallet = _pallet(self.code)
@@ -274,7 +282,7 @@ class ReviewAdjustment:
 
     def __post_init__(self):
         object.__setattr__(self, "code", text_value(self.code, "pallet code", max_length=32))
-        bounded_integer(self.adjustment_id, "adjustment identifier", 1)
+        validate_bounded_integer(self.adjustment_id, "adjustment identifier", 1)
 
     def lock(self) -> LockedControl:
         pallet = _pallet(self.code)

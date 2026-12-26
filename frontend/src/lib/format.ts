@@ -1,6 +1,3 @@
-/**
- * Formatting with the platform's Intl APIs: locale-aware and no date library needed.
- */
 // Compact and 24-hour ("Nov 28, 2026, 08:37"), so timestamps stay on one line in tables.
 const dateTimeFormat = new Intl.DateTimeFormat(undefined, {
   year: 'numeric',
@@ -14,18 +11,17 @@ const numberFormat = new Intl.NumberFormat();
 const relativeFormat = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto', style: 'short' });
 const dayLabelFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 
-const UNITS: ReadonlyArray<[Intl.RelativeTimeFormatUnit, number]> = [
+const LARGER_UNITS: ReadonlyArray<[Intl.RelativeTimeFormatUnit, number]> = [
   ['day', 86_400],
   ['hour', 3_600],
   ['minute', 60],
-  ['second', 1],
 ];
 
 export function formatDateTime(iso: string | null | undefined): string {
   return iso ? dateTimeFormat.format(new Date(iso)) : '—';
 }
 
-export function formatNumber(value: number): string {
+export function formatNumber(value: number | bigint): string {
   return numberFormat.format(value);
 }
 
@@ -33,12 +29,12 @@ export function formatNumber(value: number): string {
 export function formatRelative(value: string | Date, now: number = Date.now()): string {
   const seconds = Math.round((new Date(value).getTime() - now) / 1000);
   if (Math.abs(seconds) < 5) return 'just now';
-  for (const [unit, size] of UNITS) {
-    if (Math.abs(seconds) >= size || unit === 'second') {
+  for (const [unit, size] of LARGER_UNITS) {
+    if (Math.abs(seconds) >= size) {
       return relativeFormat.format(Math.round(seconds / size), unit);
     }
   }
-  return 'just now';
+  return relativeFormat.format(seconds, 'second');
 }
 
 /** Compact elapsed time such as "3 d 4 h" or "25 min" (e.g. how long a pallet has been stored). */
