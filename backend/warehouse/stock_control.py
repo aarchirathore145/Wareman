@@ -1,6 +1,6 @@
 """Revision-aware stock observations and adjustment decisions."""
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import ClassVar
 
@@ -37,18 +37,35 @@ class LotQuantity:
     units: int
 
 
-def _ordered_lines(lines: tuple[LotQuantity, ...], *, adjustment: bool) -> tuple[LotQuantity, ...]:
+def _validated_lines(
+    lines: tuple[LotQuantity, ...], validate_units: Callable[[int], None]
+) -> tuple[LotQuantity, ...]:
     if not lines:
         raise InvalidCatalogValue("Provide at least one lot quantity.")
-    minimum = -BIGINT_MAX if adjustment else 0
     for line in lines:
         validate_bounded_integer(line.lot_id, "lot identifier", 1)
-        validate_bounded_integer(line.units, "quantity", minimum)
-        if adjustment and line.units == 0:
-            raise InvalidCatalogValue("Enter a valid quantity.")
+        validate_units(line.units)
     if len({line.lot_id for line in lines}) != len(lines):
         raise InvalidCatalogValue("Enter each lot once.")
     return tuple(sorted(lines, key=lambda line: line.lot_id))
+
+
+def _validate_observed_units(units: int) -> None:
+    validate_bounded_integer(units, "quantity", 0)
+
+
+def _validate_units_delta(units: int) -> None:
+    validate_bounded_integer(units, "quantity", -BIGINT_MAX)
+    if units == 0:
+        raise InvalidCatalogValue("Enter a valid quantity.")
+
+
+def _validated_count_lines(lines: tuple[LotQuantity, ...]) -> tuple[LotQuantity, ...]:
+    return _validated_lines(lines, _validate_observed_units)
+
+
+def _validated_adjustment_deltas(lines: tuple[LotQuantity, ...]) -> tuple[LotQuantity, ...]:
+    return _validated_lines(lines, _validate_units_delta)
 
 
 @dataclass(frozen=True)
@@ -172,7 +189,7 @@ class SubmitCount:
     def __post_init__(self):
         object.__setattr__(self, "code", text_value(self.code, "pallet code", max_length=32))
         validate_bounded_integer(self.count_id, "count identifier", 1)
-        object.__setattr__(self, "lines", _ordered_lines(self.lines, adjustment=False))
+        object.__setattr__(self, "lines", _validated_count_lines(self.lines))
 
     def lock(self) -> LockedControl:
         pallet = _pallet(self.code)
@@ -224,7 +241,7 @@ class RequestAdjustment(PalletCommand):
         object.__setattr__(
             self, "reason", text_value(self.reason, "adjustment reason", max_length=500)
         )
-        object.__setattr__(self, "lines", _ordered_lines(self.lines, adjustment=True))
+        object.__setattr__(self, "lines", _validated_adjustment_deltas(self.lines))
         if self.count_id is not None:
             validate_bounded_integer(self.count_id, "count identifier", 1)
 

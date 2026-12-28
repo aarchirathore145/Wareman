@@ -111,6 +111,11 @@ def test_full_physical_lifecycle_preserves_history_and_posts_dispatch_once(
         7,
         -7,
     ]
+    dispatch = RevisedMovement.objects.get(pallet=pallet, action="dispatch")
+    entry = StockLedgerEntry.objects.get(movement=dispatch)
+    assert entry.pallet_id == pallet.pk
+    assert entry.lot_id == pallet.lines.get().lot_id
+    assert entry.units_delta == -7
     assert list(
         RevisedMovement.objects.order_by("pk").values_list(
             "action",

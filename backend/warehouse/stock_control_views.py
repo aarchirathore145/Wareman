@@ -11,7 +11,7 @@ from rest_framework import serializers
 from rest_framework.generics import GenericAPIView
 
 from accounts.roles import Capability
-from warehouse.calendar import warehouse_date
+from warehouse.calendar import UPCOMING_EXPIRY_DAYS, warehouse_date
 from warehouse.mode import WarehouseMode
 from warehouse.mode_views import WarehouseModeView
 from warehouse.models import (
@@ -262,7 +262,7 @@ class ExpiryList(StockControlList):
             .filter(
                 pallet__state__in=ON_HAND_PALLET_STATES,
                 units__gt=0,
-                lot__expiry_date__lte=today + timedelta(days=30),
+                lot__expiry_date__lte=today + timedelta(days=UPCOMING_EXPIRY_DAYS),
             )
             .order_by("lot__expiry_date", "pallet__code", "lot_id")
         )

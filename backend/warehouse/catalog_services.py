@@ -1,8 +1,6 @@
 """Authorized catalog writes and descriptive pallet changes."""
 
-from sqlite3 import SQLITE_CONSTRAINT_UNIQUE
-
-from django.db import IntegrityError, connection, transaction
+from django.db import IntegrityError, transaction
 from rest_framework import status
 
 from accounts.models import User
@@ -14,6 +12,7 @@ from warehouse.catalog_rules import (
     normalize_category,
     text_value,
 )
+from warehouse.integrity import unique_violation
 from warehouse.mode import WarehouseMode, require_mode
 from warehouse.models import AuditLog, Product, RevisedPallet
 
@@ -43,21 +42,7 @@ def _authorize(actor: User) -> None:
 
 
 def _is_sku_conflict(error: IntegrityError) -> bool:
-    cause = error.__cause__
-    table = Product._meta.db_table
-    if connection.vendor == "postgresql":
-        diagnostics = getattr(cause, "diag", None)
-        return (
-            getattr(diagnostics, "sqlstate", None) == "23505"
-            and diagnostics.table_name == table
-            and diagnostics.constraint_name == "warehouse_product_sku_key"
-        )
-    if connection.vendor == "sqlite":
-        return (
-            getattr(cause, "sqlite_errorcode", None) == SQLITE_CONSTRAINT_UNIQUE
-            and str(cause) == f"UNIQUE constraint failed: {table}.sku"
-        )
-    return False
+    return unique_violation(error, Product, {"warehouse_product_sku_key": "sku"}) is not None
 
 
 def _audit(actor: User, record, action: str, before: dict, after: dict) -> None:

@@ -7,6 +7,8 @@ from django.utils import timezone
 
 from warehouse.models import Warehouse
 
+UPCOMING_EXPIRY_DAYS = 30
+
 
 def warehouse_timezone() -> str:
     return Warehouse.objects.values_list("timezone", flat=True).get()

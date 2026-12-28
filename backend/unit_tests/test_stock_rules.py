@@ -45,6 +45,11 @@ def test_adjustment_rejects_zero_and_invalid_deltas(units):
         adjustment_command(LotQuantity(1, units))
 
 
+def test_adjustment_reports_a_zero_delta_before_a_repeated_lot():
+    with pytest.raises(InvalidCatalogValue, match="valid quantity"):
+        adjustment_command(LotQuantity(2, 0), LotQuantity(2, 5))
+
+
 @pytest.mark.parametrize("command", [count_command, adjustment_command])
 def test_commands_reject_repeated_lots(command):
     with pytest.raises(InvalidCatalogValue, match="Enter each lot once"):

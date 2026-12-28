@@ -2,10 +2,9 @@
 
 from dataclasses import dataclass, replace
 from datetime import date
-from sqlite3 import SQLITE_CONSTRAINT_UNIQUE
 from typing import ClassVar
 
-from django.db import IntegrityError, connection
+from django.db import IntegrityError
 
 from warehouse.catalog_rules import (
     CATEGORY_CODE,
@@ -14,6 +13,7 @@ from warehouse.catalog_rules import (
     text_value,
     validate_receipt_lot,
 )
+from warehouse.integrity import unique_violation
 from warehouse.layout import TRANSFER_POINT_CODE
 from warehouse.models import (
     Location,
@@ -70,21 +70,12 @@ class RegisterDraft:
                 receipt=receipt,
             )
         except IntegrityError as error:
-            cause = error.__cause__
-            diagnostic = getattr(cause, "diag", None)
-            table = RevisedPallet._meta.db_table
-            postgres_duplicate = (
-                connection.vendor == "postgresql"
-                and getattr(diagnostic, "sqlstate", None) == "23505"
-                and diagnostic.table_name == table
-                and diagnostic.constraint_name == "warehouse_revised_pallet_code_key"
-            )
-            sqlite_duplicate = (
-                connection.vendor == "sqlite"
-                and getattr(cause, "sqlite_errorcode", None) == SQLITE_CONSTRAINT_UNIQUE
-                and str(cause) == f"UNIQUE constraint failed: {table}.code"
-            )
-            if postgres_duplicate or sqlite_duplicate:
+            if (
+                unique_violation(
+                    error, RevisedPallet, {"warehouse_revised_pallet_code_key": "code"}
+                )
+                is not None
+            ):
                 raise StockRejected(
                     Violation("pallet_code_reserved", "This pallet code is already reserved.")
                 ) from error
@@ -143,21 +134,22 @@ def _lock_lines(state: LockedDraft, extra_sku: str | None = None) -> LockedDraft
     return replace(state, lines=lines, products=products)
 
 
-def _eligible_lot(
+def _lot_violation(
     state: LockedDraft, sku: str, lot_code: str, expiry_date: date | None
-) -> Lot | None:
+) -> Violation | None:
     product = state.products.get(sku)
     if product is None:
-        raise StockRejected(state.violation("sku_not_found", "The SKU was not found."))
+        return state.violation("sku_not_found", "The SKU was not found.")
     try:
-        return validate_receipt_lot(
+        validate_receipt_lot(
             product,
             pallet_category=state.pallet.category_code,
             lot_code=lot_code,
             expiry_date=expiry_date,
         )
     except InvalidCatalogValue as error:
-        raise StockRejected(state.violation("invalid_receipt_lot", error.message)) from error
+        return state.violation("invalid_receipt_lot", error.message)
+    return None
 
 
 def _advance(pallet: RevisedPallet, state: RevisedPalletState) -> None:
@@ -202,11 +194,7 @@ class EditDraftLine(DraftCommand):
             return state.violation(
                 "duplicate_draft_lot", "This lot is already on the draft. Edit its existing line."
             )
-        try:
-            _eligible_lot(state, self.sku, self.lot_code, self.expiry_date)
-        except StockRejected as error:
-            return error.violation
-        return None
+        return _lot_violation(state, self.sku, self.lot_code, self.expiry_date)
 
     @property
     def rules(self):
@@ -276,10 +264,9 @@ class ReceiveOperation(DraftCommand):
                 return state.violation(
                     "invalid_receipt_quantity", "Each receipt line needs a positive quantity."
                 )
-            try:
-                _eligible_lot(state, line.lot.product.sku, line.lot.lot_code, line.lot.expiry_date)
-            except StockRejected as error:
-                return error.violation
+            lot = line.lot
+            if violation := _lot_violation(state, lot.product.sku, lot.lot_code, lot.expiry_date):
+                return violation
         return None
 
     @property

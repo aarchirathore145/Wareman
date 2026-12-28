@@ -2,14 +2,14 @@
 
 from dataclasses import dataclass
 from datetime import datetime
-from sqlite3 import SQLITE_CONSTRAINT_UNIQUE
 from typing import ClassVar
 
-from django.db import IntegrityError, connection
+from django.db import IntegrityError
 from django.utils import timezone
 
 from warehouse.calendar import warehouse_date
 from warehouse.catalog_rules import text_value
+from warehouse.integrity import unique_violation
 from warehouse.layout import TRANSFER_POINT_CODE
 from warehouse.models import (
     Location,
@@ -117,21 +117,14 @@ def _open_rack(state: Placement) -> None:
             pallet=state.pallet, location=state.target, started_at=state.occurred_at
         )
     except IntegrityError as error:
-        cause = error.__cause__
-        diagnostics = getattr(cause, "diag", None)
-        table = Occupancy._meta.db_table
-        if connection.vendor == "postgresql" and getattr(diagnostics, "sqlstate", None) == "23505":
-            constraint = diagnostics.constraint_name if diagnostics.table_name == table else None
-        elif (
-            connection.vendor == "sqlite"
-            and getattr(cause, "sqlite_errorcode", None) == SQLITE_CONSTRAINT_UNIQUE
-        ):
-            constraint = {
-                f"UNIQUE constraint failed: {table}.location_id": "one_active_pallet_per_rack",
-                f"UNIQUE constraint failed: {table}.pallet_id": "one_active_rack_per_pallet",
-            }.get(str(cause))
-        else:
-            constraint = None
+        constraint = unique_violation(
+            error,
+            Occupancy,
+            {
+                "one_active_pallet_per_rack": "location_id",
+                "one_active_rack_per_pallet": "pallet_id",
+            },
+        )
         if constraint == "one_active_pallet_per_rack":
             raise StockRejected(
                 state.violation("destination_occupied", "The destination rack is occupied.")
@@ -148,6 +141,14 @@ def _close_rack(state: Placement) -> None:
     state.active.save(update_fields=["ended_at"])
 
 
+@dataclass(frozen=True, kw_only=True)
+class MovementDetails:
+    receipt_id: int | None = None
+    shipment_id: int | None = None
+    reason: str | None = None
+    lot_deltas: tuple[tuple[int, int], ...] = ()
+
+
 def _move(
     state: Placement,
     *,
@@ -155,10 +156,7 @@ def _move(
     next_state: State,
     source: Location | None,
     destination: Location | None,
-    receipt_id: int | None = None,
-    shipment_id: int | None = None,
-    reason: str | None = None,
-    lot_deltas: tuple[tuple[int, int], ...] = (),
+    details: MovementDetails = MovementDetails(),
 ) -> StockEffects:
     pallet = state.pallet
     before = {
@@ -169,7 +167,9 @@ def _move(
     }
     pallet.state = next_state
     pallet.revision += 1
-    pallet.shipment_id = shipment_id if next_state in (State.STAGED_OUT, State.DISPATCHED) else None
+    pallet.shipment_id = (
+        details.shipment_id if next_state in (State.STAGED_OUT, State.DISPATCHED) else None
+    )
     pallet.save(update_fields=["state", "revision", "shipment"])
     after = {
         "state": pallet.state,
@@ -177,17 +177,17 @@ def _move(
         "shipment_id": pallet.shipment_id,
         "location": destination.code if destination else None,
     }
-    if reason is not None:
-        after["reason"] = reason
+    if details.reason is not None:
+        after["reason"] = details.reason
     event = RevisedMovement(
         action=action,
         occurred_at=state.occurred_at,
         source=source,
         destination=destination,
-        receipt_id=receipt_id,
-        shipment_id=shipment_id,
+        receipt_id=details.receipt_id,
+        shipment_id=details.shipment_id,
     )
-    return StockEffects(pallet, before, after, MovementPosting(event, lot_deltas))
+    return StockEffects(pallet, before, after, MovementPosting(event, details.lot_deltas))
 
 
 @dataclass(frozen=True)
@@ -250,7 +250,7 @@ class LoadOperation(RackDestinationCommand):
             next_state=State.STORED,
             source=state.dock,
             destination=state.target,
-            receipt_id=state.pallet.receipt_id,
+            details=MovementDetails(receipt_id=state.pallet.receipt_id),
         )
 
 
@@ -328,7 +328,7 @@ class UnloadOperation(PlacementCommand):
             next_state=State.STAGED_OUT,
             source=state.active.location,
             destination=state.dock,
-            shipment_id=shipment.pk,
+            details=MovementDetails(shipment_id=shipment.pk),
         )
 
 
@@ -354,8 +354,7 @@ class ReturnOperation(RackDestinationCommand):
             next_state=State.STORED,
             source=state.dock,
             destination=state.target,
-            shipment_id=state.pallet.shipment_id,
-            reason=self.reason,
+            details=MovementDetails(shipment_id=state.pallet.shipment_id, reason=self.reason),
         )
 
 
@@ -402,6 +401,5 @@ class DispatchOperation(PlacementCommand):
             next_state=State.DISPATCHED,
             source=state.dock,
             destination=None,
-            shipment_id=state.pallet.shipment_id,
-            lot_deltas=deltas,
+            details=MovementDetails(shipment_id=state.pallet.shipment_id, lot_deltas=deltas),
         )
